@@ -1,6 +1,8 @@
 import sqlite3
 
-from sqlalchemy import URL, create_engine, inspect, select
+import pytest
+from sqlalchemy import URL, create_engine, inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.cli import create_backup, main, migrate_database
@@ -57,7 +59,40 @@ def test_migrate_creates_schema_and_is_idempotent(tmp_path) -> None:
             "users",
             "admin_access_logs",
             "alembic_version",
+            "confetture",
+            "imports",
+            "songs",
+            "instrument_slots",
+            "musicians",
+            "applications",
+            "application_comments",
+            "admin_preferences",
+            "assignments",
+            "published_snapshots",
+            "undo_states",
         }
+        public_index = next(
+            index
+            for index in inspect(engine).get_indexes("confetture")
+            if index["name"] == "uq_confetture_single_public_current"
+        )
+        assert public_index["unique"] == 1
+        assert public_index["dialect_options"]["sqlite_where"] is not None
+
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO confetture (name, event_date, is_public_current) "
+                    "VALUES ('Prima', '2026-09-30', 1)"
+                )
+            )
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO confetture (name, event_date, is_public_current) "
+                    "VALUES ('Seconda', '2026-10-01', 1)"
+                )
+            )
     finally:
         engine.dispose()
 

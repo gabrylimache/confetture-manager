@@ -7,6 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.routers.auth import require_api_auth, router as auth_router
+from app.routers.confetture import router as confetture_router
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -26,6 +27,7 @@ app.add_middleware(
     https_only=False,
 )
 app.include_router(auth_router)
+app.include_router(confetture_router)
 
 
 @app.get("/api/health", tags=["health"])

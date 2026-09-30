@@ -137,10 +137,10 @@ Apri `http://localhost:8000`: devi vedere la pagina di login servita dal contain
 
 **Obiettivo:** tutte le tabelle di PRD §18 e la gestione delle Confetture.
 
-*Chiedi (in 3 richieste separate):*
-1. "Modelli SQLAlchemy e migrazione Alembic per tutte le tabelle di PRD §18, con vincoli, cascate e l'indice univoco parziale su `is_public_current`. Test: A19 (cascata) e vincoli di unicità."
-2. "Endpoint CRUD `/api/confetture` (nome univoco, data, URL form). Test."
-3. "Pagina Home: elenco, creazione, modifica, cancellazione (con `AlertDialog` di conferma), distinzione 'pubblica corrente' / 'in preparazione'."
+*Stato (in 3 richieste separate):*
+1. Implementati i modelli SQLAlchemy e la migrazione Alembic per tutte le tabelle di PRD §18, con vincoli, cascate e l'indice univoco parziale su `is_public_current`. I test verificano A19 e i vincoli di unicità.
+2. Implementati gli endpoint CRUD `/api/confetture` (nome univoco, data, URL form) e i relativi test API.
+3. Implementata la Home: elenco, creazione, modifica, cancellazione con `AlertDialog` di conferma e distinzione "pubblica corrente" / "in preparazione".
 
 **shadcn da aggiungere:** `table`, `dialog`, `alert-dialog`, `dropdown-menu`, `badge`, `form`, `select`, `checkbox`, `switch`.
 

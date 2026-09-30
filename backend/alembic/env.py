@@ -3,13 +3,13 @@ from logging.config import fileConfig
 from alembic import context
 
 from app.db import create_database_engine
-from app.models import User
+from app import models
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = User.metadata
+target_metadata = models.User.metadata
 
 
 def run_migrations_offline() -> None:

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CalendarDays, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import {
   BrowserRouter,
@@ -20,6 +21,24 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Toaster } from '@/components/ui/sonner'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { ApiError, apiFetch } from '@/lib/api'
 import type { paths } from '@/lib/api-types'
 
@@ -27,6 +46,10 @@ type AuthUser =
   paths['/api/auth/me']['get']['responses'][200]['content']['application/json']
 type LoginCredentials =
   paths['/api/auth/login']['post']['requestBody']['content']['application/json']
+type Confettura =
+  paths['/api/confetture']['get']['responses'][200]['content']['application/json'][number]
+type ConfetturaInput =
+  paths['/api/confetture']['post']['requestBody']['content']['application/json']
 
 const authQueryKey = ['auth', 'me']
 
@@ -214,6 +237,55 @@ function HomePage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const user = queryClient.getQueryData<AuthUser>(authQueryKey)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<Confettura | null>(null)
+  const [deleting, setDeleting] = useState<Confettura | null>(null)
+  const confetture = useQuery({
+    queryKey: ['confetture'],
+    queryFn: async () => {
+      const response = await apiFetch('/api/confetture')
+      return (await response.json()) as Confettura[]
+    },
+  })
+  const saveConfettura = useMutation({
+    mutationFn: async ({
+      id,
+      values,
+    }: {
+      id?: number
+      values: ConfetturaInput
+    }) => {
+      const response = await apiFetch(
+        id === undefined ? '/api/confetture' : `/api/confetture/${id}`,
+        {
+          method: id === undefined ? 'POST' : 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(values),
+        },
+      )
+      return (await response.json()) as Confettura
+    },
+    onSuccess: async (_confettura, variables) => {
+      await queryClient.invalidateQueries({ queryKey: ['confetture'] })
+      setFormOpen(false)
+      setEditing(null)
+      toast.success(
+        variables.id === undefined
+          ? 'Confettura creata.'
+          : 'Modifiche salvate.',
+      )
+    },
+  })
+  const deleteConfettura = useMutation({
+    mutationFn: async (id: number) => {
+      await apiFetch(`/api/confetture/${id}`, { method: 'DELETE' })
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['confetture'] })
+      setDeleting(null)
+      toast.success('Confettura eliminata.')
+    },
+  })
   const logout = useMutation({
     mutationFn: async () => {
       await apiFetch('/api/auth/logout', { method: 'POST' })
@@ -265,34 +337,312 @@ function HomePage() {
               Le tue Confetture
             </h1>
             <p className="mt-3 max-w-xl text-muted-foreground">
-              Qui troverai le scalette e le assegnazioni delle tue prossime
-              Confetture.
+              Gestisci le scalette e le assegnazioni delle tue Confetture.
             </p>
           </div>
-          <Button disabled size="lg">
+          <Button
+            onClick={() => {
+              setEditing(null)
+              setFormOpen(true)
+            }}
+            size="lg"
+          >
+            <Plus aria-hidden="true" />
             Nuova Confettura
           </Button>
         </div>
 
-        <Card className="mt-10 border-dashed bg-background/70 shadow-none">
-          <CardContent className="flex min-h-72 flex-col items-center justify-center px-6 py-12 text-center">
-            <div
-              aria-hidden="true"
-              className="mb-5 grid size-14 place-items-center rounded-2xl bg-muted text-xl"
-            >
-              ♫
-            </div>
-            <h2 className="font-semibold tracking-tight">
-              Le tue Confetture appariranno qui
-            </h2>
-            <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
-              Quando la creazione sarà disponibile, potrai iniziare una nuova
-              scaletta e organizzare le assegnazioni.
-            </p>
-          </CardContent>
-        </Card>
+        {confetture.isPending && (
+          <p className="mt-10 text-sm text-muted-foreground">
+            Caricamento Confetture…
+          </p>
+        )}
+        {confetture.error && (
+          <Card className="mt-10 border-destructive/40 bg-background shadow-none">
+            <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-destructive">
+                {confetture.error instanceof ApiError
+                  ? confetture.error.message
+                  : 'Non è stato possibile caricare le Confetture.'}
+              </p>
+              <Button
+                onClick={() => void confetture.refetch()}
+                variant="outline"
+              >
+                Riprova
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+        {confetture.data?.length === 0 && (
+          <Card className="mt-10 border-dashed bg-background/70 shadow-none">
+            <CardContent className="flex min-h-72 flex-col items-center justify-center px-6 py-12 text-center">
+              <div
+                aria-hidden="true"
+                className="mb-5 grid size-14 place-items-center rounded-2xl bg-muted text-xl"
+              >
+                ♫
+              </div>
+              <h2 className="font-semibold tracking-tight">
+                Le tue Confetture appariranno qui
+              </h2>
+              <p className="mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
+                Crea una Confettura per iniziare a organizzare una nuova
+                scaletta.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+        {!!confetture.data?.length && (
+          <ul className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {confetture.data.map((confettura) => (
+              <li key={confettura.id}>
+                <Card className="h-full bg-background transition-shadow hover:shadow-md">
+                  <CardHeader className="gap-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <CardTitle className="text-lg leading-snug">
+                        {confettura.name}
+                      </CardTitle>
+                      <span
+                        className={
+                          confettura.is_public_current
+                            ? 'shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                            : 'shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground'
+                        }
+                      >
+                        {confettura.is_public_current
+                          ? 'Pubblica corrente'
+                          : 'In preparazione'}
+                      </span>
+                    </div>
+                    <CardDescription className="flex items-center gap-2">
+                      <CalendarDays aria-hidden="true" className="size-4" />
+                      {new Date(
+                        `${confettura.event_date}T00:00:00`,
+                      ).toLocaleDateString('it-IT', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      })}
+                    </CardDescription>
+                    {confettura.form_url && (
+                      <a
+                        className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                        href={confettura.form_url}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        Apri il modulo
+                        <ExternalLink aria-hidden="true" className="size-3.5" />
+                      </a>
+                    )}
+                  </CardHeader>
+                  <CardContent className="flex justify-end gap-2">
+                    <Button
+                      aria-label={`Modifica ${confettura.name}`}
+                      onClick={() => {
+                        setEditing(confettura)
+                        setFormOpen(true)
+                      }}
+                      size="sm"
+                      variant="outline"
+                    >
+                      <Pencil aria-hidden="true" />
+                      Modifica
+                    </Button>
+                    <Button
+                      aria-label={`Elimina ${confettura.name}`}
+                      onClick={() => setDeleting(confettura)}
+                      size="sm"
+                      variant="destructive"
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Elimina
+                    </Button>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
+
+      <ConfetturaFormDialog
+        confettura={editing}
+        isPending={saveConfettura.isPending}
+        key={`${editing?.id ?? 'new'}-${formOpen}`}
+        onOpenChange={setFormOpen}
+        onSave={async (values) => {
+          await saveConfettura.mutateAsync({ id: editing?.id, values })
+        }}
+        open={formOpen}
+      />
+
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open && !deleteConfettura.isPending) setDeleting(null)
+        }}
+        open={deleting !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminare la Confettura?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleting
+                ? `Stai per eliminare “${deleting.name}” e tutti i dati collegati. L’operazione non si può annullare.`
+                : 'L’operazione non si può annullare.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteConfettura.error && (
+            <p className="text-sm text-destructive" role="alert">
+              {deleteConfettura.error instanceof ApiError
+                ? deleteConfettura.error.message
+                : 'Eliminazione non riuscita.'}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteConfettura.isPending}>
+              Annulla
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleteConfettura.isPending || deleting === null}
+              onClick={(event) => {
+                event.preventDefault()
+                if (deleting) deleteConfettura.mutate(deleting.id)
+              }}
+              variant="destructive"
+            >
+              {deleteConfettura.isPending ? 'Eliminazione…' : 'Elimina'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
+  )
+}
+
+function ConfetturaFormDialog({
+  confettura,
+  isPending,
+  onOpenChange,
+  onSave,
+  open,
+}: {
+  confettura: Confettura | null
+  isPending: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (values: ConfetturaInput) => Promise<void>
+  open: boolean
+}) {
+  const [name, setName] = useState(confettura?.name ?? '')
+  const [eventDate, setEventDate] = useState(confettura?.event_date ?? '')
+  const [formUrl, setFormUrl] = useState(confettura?.form_url ?? '')
+  const [isPublicCurrent, setIsPublicCurrent] = useState(
+    confettura?.is_public_current ?? false,
+  )
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFormError(null)
+    try {
+      await onSave({
+        name: name.trim(),
+        event_date: eventDate,
+        form_url: formUrl.trim() || null,
+        is_public_current: isPublicCurrent,
+      })
+    } catch (saveError) {
+      setFormError(
+        saveError instanceof ApiError
+          ? saveError.message
+          : 'Salvataggio non riuscito.',
+      )
+    }
+  }
+
+  return (
+    <Dialog onOpenChange={onOpenChange} open={open}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {confettura ? 'Modifica Confettura' : 'Nuova Confettura'}
+          </DialogTitle>
+          <DialogDescription>
+            Inserisci il nome, la data dell’evento e, se disponibile, il link al
+            modulo.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-5" onSubmit={submit}>
+          <div className="space-y-2">
+            <Label htmlFor="confettura-name">Nome</Label>
+            <Input
+              autoFocus
+              id="confettura-name"
+              maxLength={200}
+              onChange={(event) => setName(event.target.value)}
+              required
+              value={name}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="confettura-date">Data dell’evento</Label>
+            <Input
+              id="confettura-date"
+              onChange={(event) => setEventDate(event.target.value)}
+              required
+              type="date"
+              value={eventDate}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="confettura-form-url">URL del modulo (opzionale)</Label>
+            <Input
+              id="confettura-form-url"
+              onChange={(event) => setFormUrl(event.target.value)}
+              placeholder="https://forms.google.com/…"
+              type="url"
+              value={formUrl}
+            />
+          </div>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+            <input
+              checked={isPublicCurrent}
+              className="mt-1 size-4 accent-primary"
+              onChange={(event) => setIsPublicCurrent(event.target.checked)}
+              type="checkbox"
+            />
+            <span className="space-y-1">
+              <span className="block text-sm font-medium">
+                Pubblica corrente
+              </span>
+              <span className="block text-xs leading-5 text-muted-foreground">
+                Solo una Confettura può essere pubblica corrente. Se disattivato,
+                resta in preparazione.
+              </span>
+            </span>
+          </label>
+          {formError && (
+            <p className="text-sm text-destructive" role="alert">
+              {formError}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              disabled={isPending}
+              onClick={() => onOpenChange(false)}
+              type="button"
+              variant="outline"
+            >
+              Annulla
+            </Button>
+            <Button disabled={isPending} type="submit">
+              {isPending ? 'Salvataggio…' : 'Salva'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

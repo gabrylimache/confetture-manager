@@ -1,0 +1,99 @@
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import Confettura
+from app.schemas.confettura import ConfetturaCreate, ConfetturaRead, ConfetturaUpdate
+
+router = APIRouter(prefix="/api/confetture", tags=["confetture"])
+
+
+def _conflict_error(error: IntegrityError) -> HTTPException:
+    message = str(error.orig)
+    if (
+        "uq_confetture_single_public_current" in message
+        or "confetture.is_public_current" in message
+    ):
+        detail = "Esiste già una Confettura pubblica corrente."
+    elif "confetture.name" in message or "uq_confetture_name" in message:
+        detail = "Esiste già una Confettura con questo nome."
+    else:
+        detail = "La modifica viola un vincolo del database."
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _get_confettura_or_404(db: Session, confettura_id: int) -> Confettura:
+    confettura = db.get(Confettura, confettura_id)
+    if confettura is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Confettura non trovata.",
+        )
+    return confettura
+
+
+@router.get("", response_model=list[ConfetturaRead])
+def list_confetture(db: Session = Depends(get_db)) -> list[Confettura]:
+    return list(
+        db.scalars(
+            select(Confettura).order_by(
+                Confettura.event_date.desc(), Confettura.id.desc()
+            )
+        )
+    )
+
+
+@router.post("", response_model=ConfetturaRead, status_code=status.HTTP_201_CREATED)
+def create_confettura(
+    payload: ConfetturaCreate, db: Session = Depends(get_db)
+) -> Confettura:
+    confettura = Confettura(
+        name=payload.name,
+        event_date=payload.event_date,
+        form_url=str(payload.form_url) if payload.form_url else None,
+        is_public_current=payload.is_public_current,
+    )
+    db.add(confettura)
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        raise _conflict_error(error) from error
+    db.refresh(confettura)
+    return confettura
+
+
+@router.get("/{confettura_id}", response_model=ConfetturaRead)
+def get_confettura(confettura_id: int, db: Session = Depends(get_db)) -> Confettura:
+    return _get_confettura_or_404(db, confettura_id)
+
+
+@router.patch("/{confettura_id}", response_model=ConfetturaRead)
+def update_confettura(
+    confettura_id: int,
+    payload: ConfetturaUpdate,
+    db: Session = Depends(get_db),
+) -> Confettura:
+    confettura = _get_confettura_or_404(db, confettura_id)
+    updates = payload.model_dump(exclude_unset=True)
+    if "form_url" in updates and updates["form_url"] is not None:
+        updates["form_url"] = str(updates["form_url"])
+    for field, value in updates.items():
+        setattr(confettura, field, value)
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        raise _conflict_error(error) from error
+    db.refresh(confettura)
+    return confettura
+
+
+@router.delete("/{confettura_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_confettura(confettura_id: int, db: Session = Depends(get_db)) -> Response:
+    confettura = _get_confettura_or_404(db, confettura_id)
+    db.delete(confettura)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
