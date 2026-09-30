@@ -322,7 +322,8 @@ instrument_slots(id, song_id → CASCADE,
                  source_option_label NULL,          -- testo originale dell'opzione (nessun ID esiste)
                  display_name, family, is_vocal, is_required, position, admin_notes)
 
-musicians(id, confettura_id → CASCADE, full_name, short_name NULL, email NULL,
+musicians(id, confettura_id → CASCADE, csv_import_id NULL → imports SET NULL,
+          full_name, short_name NULL, email NULL,
           declared_instruments_raw, reliability REAL DEFAULT 5,
           suggested_song_limit NULL, is_organizer DEFAULT 0, admin_notes,
           created_at, updated_at, UNIQUE(confettura_id, full_name))

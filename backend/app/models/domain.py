@@ -57,8 +57,10 @@ class Import(Base):
     confettura_id: Mapped[int] = mapped_column(
         ForeignKey("confetture.id", ondelete="CASCADE"), unique=True
     )
-    form_structure_json: Mapped[str] = mapped_column(Text)
-    structure_imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    form_structure_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    structure_imported_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     csv_filename: Mapped[str | None] = mapped_column(Text, nullable=True)
     csv_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     original_csv_text: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -132,6 +134,9 @@ class Musician(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     confettura_id: Mapped[int] = mapped_column(
         ForeignKey("confetture.id", ondelete="CASCADE"), index=True
+    )
+    csv_import_id: Mapped[int | None] = mapped_column(
+        ForeignKey("imports.id", ondelete="SET NULL"), nullable=True, index=True
     )
     full_name: Mapped[str] = mapped_column(Text)
     short_name: Mapped[str | None] = mapped_column(Text, nullable=True)

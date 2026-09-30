@@ -92,6 +92,160 @@ export interface paths {
         patch: operations["update_confettura_api_confetture__confettura_id__patch"];
         trace?: never;
     };
+    "/api/confetture/{confettura_id}/structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Structure */
+        get: operations["get_structure_api_confetture__confettura_id__structure_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/families": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Families */
+        get: operations["get_families_api_confetture__confettura_id__families_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Families */
+        patch: operations["update_families_api_confetture__confettura_id__families_patch"];
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/form/structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Structure */
+        post: operations["import_structure_api_confetture__confettura_id__form_structure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/structure/manual-song": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Manual Song */
+        post: operations["create_manual_song_api_confetture__confettura_id__structure_manual_song_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Csv Import */
+        get: operations["get_csv_import_api_confetture__confettura_id__csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/csv/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Csv Preview */
+        post: operations["upload_csv_preview_api_confetture__confettura_id__csv_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/csv/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate Csv Import */
+        post: operations["validate_csv_import_api_confetture__confettura_id__csv_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/csv/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Csv Import */
+        post: operations["approve_csv_import_api_confetture__confettura_id__csv_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/csv/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset Csv Import */
+        post: operations["reset_csv_import_api_confetture__confettura_id__csv_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -167,10 +321,253 @@ export interface components {
             /** Is Public Current */
             is_public_current?: boolean | null;
         };
+        /** CsvCellEdit */
+        CsvCellEdit: {
+            /** Row Number */
+            row_number: number;
+            /** Column Index */
+            column_index: number;
+            /** Value */
+            value: string;
+        };
+        /** CsvCellRepairAcceptance */
+        CsvCellRepairAcceptance: {
+            /** Row Number */
+            row_number: number;
+            /** Column Index */
+            column_index: number;
+            /** Accepted Value */
+            accepted_value: string;
+        };
+        /** CsvCellRepairRead */
+        CsvCellRepairRead: {
+            /** Row Number */
+            row_number: number;
+            /** Column Index */
+            column_index: number;
+            /** Header */
+            header: string;
+            /** Original */
+            original: string;
+            /** Proposed */
+            proposed: string;
+            /**
+             * Accepted
+             * @default false
+             */
+            accepted: boolean;
+        };
+        /** CsvColumnMapping */
+        CsvColumnMapping: {
+            /** Column Index */
+            column_index: number;
+            role: components["schemas"]["CsvColumnRole"] | null;
+            /** Header Text */
+            header_text: string;
+            /** Song Id */
+            song_id?: number | null;
+        };
+        /** CsvColumnRead */
+        CsvColumnRead: {
+            /** Column Index */
+            column_index: number;
+            /** Header */
+            header: string;
+            /** Repair Suggestion */
+            repair_suggestion: string | null;
+            suggested_role: components["schemas"]["CsvColumnRole"];
+            /** Suggested Song Id */
+            suggested_song_id: number | null;
+            /** Sample Values */
+            sample_values: string[];
+        };
+        /**
+         * CsvColumnRole
+         * @enum {string}
+         */
+        CsvColumnRole: "name" | "email" | "declared_instruments" | "general_comment" | "song" | "ignore";
+        /** CsvImportRead */
+        CsvImportRead: {
+            /** Imported */
+            imported: boolean;
+            /** Musician Count */
+            musician_count: number;
+            /** Application Count */
+            application_count: number;
+        };
+        /** CsvMappingSubmit */
+        CsvMappingSubmit: {
+            /** Columns */
+            columns: components["schemas"]["CsvColumnMapping"][];
+            /** Accepted Cell Repairs */
+            accepted_cell_repairs?: components["schemas"]["CsvCellRepairAcceptance"][];
+            /** Cell Edits */
+            cell_edits?: components["schemas"]["CsvCellEdit"][];
+        };
+        /** CsvPreviewRead */
+        CsvPreviewRead: {
+            /** Filename */
+            filename: string | null;
+            /** Sha256 */
+            sha256: string | null;
+            /** Imported */
+            imported: boolean;
+            /** Validated */
+            validated: boolean;
+            /** Columns */
+            columns: components["schemas"]["CsvColumnRead"][];
+            /** Cell Repairs */
+            cell_repairs: components["schemas"]["CsvCellRepairRead"][];
+            /** Sample Rows */
+            sample_rows: string[][];
+            /** Row Numbers */
+            row_numbers: number[];
+            /** Row Count */
+            row_count: number;
+            /** Mapping */
+            mapping: components["schemas"]["CsvColumnMapping"][] | null;
+            /** Cell Edits */
+            cell_edits: components["schemas"]["CsvCellEdit"][];
+        };
+        /** CsvResetRead */
+        CsvResetRead: {
+            /** Reset */
+            reset: boolean;
+            /** Deleted Musician Count */
+            deleted_musician_count: number;
+        };
+        /** CsvValidationIssueRead */
+        CsvValidationIssueRead: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Row Number */
+            row_number: number | null;
+            /** Column Index */
+            column_index: number | null;
+            /** Header */
+            header: string | null;
+        };
+        /** CsvValidationRead */
+        CsvValidationRead: {
+            /** Valid */
+            valid: boolean;
+            /** Issues */
+            issues: components["schemas"]["CsvValidationIssueRead"][];
+            /** Musician Count */
+            musician_count: number;
+            /** Application Count */
+            application_count: number;
+        };
+        /** FamilySlotRead */
+        FamilySlotRead: {
+            /** Id */
+            id: number;
+            /** Song Id */
+            song_id: number;
+            /** Song Title */
+            song_title: string;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family: string;
+            /** Is Vocal */
+            is_vocal: boolean;
+            /** Is Required */
+            is_required: boolean;
+            /** Suggested Family */
+            suggested_family: string;
+            /** Suggested Is Vocal */
+            suggested_is_vocal: boolean;
+            /** Suggested Is Required */
+            suggested_is_required: boolean;
+            /** Position */
+            position: number;
+        };
+        /** FamilySlotUpdate */
+        FamilySlotUpdate: {
+            /** Id */
+            id: number;
+            /** Family */
+            family: string;
+            /** Is Vocal */
+            is_vocal: boolean;
+            /** Is Required */
+            is_required: boolean;
+        };
+        /** FamilySlotsRead */
+        FamilySlotsRead: {
+            /** Confettura Id */
+            confettura_id: number;
+            /** Slots */
+            slots: components["schemas"]["FamilySlotRead"][];
+        };
+        /** FamilySlotsUpdate */
+        FamilySlotsUpdate: {
+            /** Slots */
+            slots: components["schemas"]["FamilySlotUpdate"][];
+        };
+        /** FormItem */
+        FormItem: {
+            /** Item Id */
+            item_id: string;
+            /** Index */
+            index: number;
+            /** Title */
+            title: string;
+            /**
+             * Help Text
+             * @default
+             */
+            help_text: string;
+            /** Type */
+            type: string;
+            /** Choices */
+            choices?: string[];
+            /**
+             * Has Other
+             * @default false
+             */
+            has_other: boolean;
+        };
+        /** FormStructure */
+        FormStructure: {
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            /** Exported At */
+            exported_at: string;
+            /** Form Id */
+            form_id: string;
+            /** Form Title */
+            form_title: string;
+            /** Items */
+            items: components["schemas"]["FormItem"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** InstrumentSlotRead */
+        InstrumentSlotRead: {
+            /** Id */
+            id: number;
+            /** Source Option Label */
+            source_option_label: string | null;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family: string;
+            /** Is Vocal */
+            is_vocal: boolean;
+            /** Is Required */
+            is_required: boolean;
+            /** Position */
+            position: number;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -178,6 +575,56 @@ export interface components {
             username: string;
             /** Password */
             password: string;
+        };
+        /** ManualSlotCreate */
+        ManualSlotCreate: {
+            /** Display Name */
+            display_name: string;
+        };
+        /** ManualSongCreate */
+        ManualSongCreate: {
+            /** Title */
+            title: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Slots */
+            slots: components["schemas"]["ManualSlotCreate"][];
+        };
+        /** SongRead */
+        SongRead: {
+            /** Id */
+            id: number;
+            /** Source Item Id */
+            source_item_id: string | null;
+            /** Title */
+            title: string;
+            /** Position */
+            position: number;
+            /** Admin Notes */
+            admin_notes: string;
+            /** Slots */
+            slots: components["schemas"]["InstrumentSlotRead"][];
+        };
+        /** StructureImport */
+        StructureImport: {
+            structure: components["schemas"]["FormStructure"];
+            /** Selected Item Ids */
+            selected_item_ids: string[];
+        };
+        /** StructureStateRead */
+        StructureStateRead: {
+            /** Confettura Id */
+            confettura_id: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "empty" | "form" | "manual";
+            /** Songs */
+            songs: components["schemas"]["SongRead"][];
         };
         /** UserResponse */
         UserResponse: {
@@ -410,6 +857,334 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfetturaRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_structure_api_confetture__confettura_id__structure_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureStateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_families_api_confetture__confettura_id__families_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilySlotsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_families_api_confetture__confettura_id__families_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilySlotsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilySlotsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_structure_api_confetture__confettura_id__form_structure_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructureImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructureStateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_manual_song_api_confetture__confettura_id__structure_manual_song_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualSongCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_csv_import_api_confetture__confettura_id__csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvPreviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_csv_preview_api_confetture__confettura_id__csv_preview_post: {
+        parameters: {
+            query: {
+                filename: string;
+            };
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvPreviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_csv_import_api_confetture__confettura_id__csv_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsvMappingSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvValidationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_csv_import_api_confetture__confettura_id__csv_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_csv_import_api_confetture__confettura_id__csv_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvResetRead"];
                 };
             };
             /** @description Validation Error */

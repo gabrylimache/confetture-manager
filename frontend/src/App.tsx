@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import {
+  CalendarDays,
+  ExternalLink,
+  ListMusic,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import {
   BrowserRouter,
@@ -41,6 +48,9 @@ import {
 } from '@/components/ui/dialog'
 import { ApiError, apiFetch } from '@/lib/api'
 import type { paths } from '@/lib/api-types'
+import { ConfetturaCsvImportPage } from '@/pages/ConfetturaCsvImportPage'
+import { ConfetturaFamiliesPage } from '@/pages/ConfetturaFamiliesPage'
+import { ConfetturaStructurePage } from '@/pages/ConfetturaStructurePage'
 
 type AuthUser =
   paths['/api/auth/me']['get']['responses'][200]['content']['application/json']
@@ -439,6 +449,16 @@ function HomePage() {
                   </CardHeader>
                   <CardContent className="flex justify-end gap-2">
                     <Button
+                      onClick={() =>
+                        navigate(`/confetture/${confettura.id}/structure`)
+                      }
+                      size="sm"
+                      variant="outline"
+                    >
+                      <ListMusic aria-hidden="true" />
+                      Brani e slot
+                    </Button>
+                    <Button
                       aria-label={`Modifica ${confettura.name}`}
                       onClick={() => {
                         setEditing(confettura)
@@ -652,6 +672,18 @@ function App() {
       <Routes>
         <Route element={<ProtectedRoute />}>
           <Route element={<HomePage />} path="/" />
+          <Route
+            element={<ConfetturaStructurePage />}
+            path="/confetture/:id/structure"
+          />
+          <Route
+            element={<ConfetturaFamiliesPage />}
+            path="/confetture/:id/families"
+          />
+          <Route
+            element={<ConfetturaCsvImportPage />}
+            path="/confetture/:id/csv"
+          />
         </Route>
         <Route element={<LoginRoute />} path="/login" />
         <Route element={<Navigate replace to="/" />} path="*" />

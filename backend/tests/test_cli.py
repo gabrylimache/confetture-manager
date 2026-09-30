@@ -1,6 +1,9 @@
 import sqlite3
+from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import URL, create_engine, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -93,6 +96,80 @@ def test_migrate_creates_schema_and_is_idempotent(tmp_path) -> None:
                     "VALUES ('Seconda', '2026-10-01', 1)"
                 )
             )
+    finally:
+        engine.dispose()
+
+
+def test_csv_provenance_migration_backfills_previously_imported_musicians(
+    tmp_path,
+) -> None:
+    database_path = tmp_path / "existing.sqlite"
+    database_url = URL.create("sqlite", database=str(database_path))
+    alembic_config = Config(
+        str(Path(__file__).resolve().parents[1] / "alembic.ini")
+    )
+    alembic_config.set_main_option(
+        "sqlalchemy.url", database_url.render_as_string(hide_password=False)
+    )
+    command.upgrade(alembic_config, "0003")
+
+    engine = create_engine(database_url)
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO confetture (name, event_date, is_public_current) "
+                    "VALUES ('Storica', '2026-09-30', 0)"
+                )
+            )
+            confettura_id = connection.execute(
+                text("SELECT id FROM confetture WHERE name = 'Storica'")
+            ).scalar_one()
+            connection.execute(
+                text(
+                    "INSERT INTO imports "
+                    "(confettura_id, form_structure_json, structure_imported_at, "
+                    "csv_filename, csv_sha256, original_csv_text, working_csv_text, "
+                    "mapping_json, csv_imported_at) "
+                    "VALUES (:confettura_id, '{}', '2026-09-30 12:00:00', "
+                    "'responses.csv', :sha, :csv_text, "
+                    ":csv_text, :mapping, '2026-09-30 12:00:00')"
+                ),
+                {
+                    "confettura_id": confettura_id,
+                    "sha": "a" * 64,
+                    "csv_text": "Nome\nImportata\n",
+                    "mapping": (
+                        '{"columns":[{"column_index":0,"role":"name",'
+                        '"header_text":"Nome","song_id":null}],'
+                        '"accepted_cell_repairs":[]}'
+                    ),
+                },
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO musicians "
+                    "(confettura_id, full_name, declared_instruments_raw, admin_notes) "
+                    "VALUES (:confettura_id, 'Importata', '', '')"
+                ),
+                {"confettura_id": confettura_id},
+            )
+            musician_id = connection.execute(
+                text(
+                    "SELECT id FROM musicians WHERE confettura_id = :confettura_id"
+                ),
+                {"confettura_id": confettura_id},
+            ).scalar_one()
+
+        command.upgrade(alembic_config, "head")
+
+        with engine.connect() as connection:
+            assert connection.execute(
+                text(
+                    "SELECT csv_import_id FROM musicians WHERE id = :musician_id"
+                ),
+                {"musician_id": musician_id},
+            ).scalar_one() == 1
     finally:
         engine.dispose()
 

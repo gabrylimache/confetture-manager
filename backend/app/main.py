@@ -8,6 +8,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.config import settings
 from app.routers.auth import require_api_auth, router as auth_router
 from app.routers.confetture import router as confetture_router
+from app.routers.csv_import import router as csv_import_router
+from app.routers.structure import router as structure_router
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -28,6 +30,8 @@ app.add_middleware(
 )
 app.include_router(auth_router)
 app.include_router(confetture_router)
+app.include_router(structure_router)
+app.include_router(csv_import_router)
 
 
 @app.get("/api/health", tags=["health"])
