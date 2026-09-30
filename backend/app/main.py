@@ -1,0 +1,50 @@
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+
+from app.config import settings
+from app.routers.auth import require_api_auth, router as auth_router
+
+STATIC = Path(__file__).resolve().parent.parent / "static"
+
+app = FastAPI(
+    title="Confetture Manager",
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url="/redoc" if settings.enable_docs else None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
+    dependencies=[Depends(require_api_auth)],
+)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.secret_key,
+    session_cookie="confetture_session",
+    max_age=None,
+    same_site="lax",
+    https_only=False,
+)
+app.include_router(auth_router)
+
+
+@app.get("/api/health", tags=["health"])
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+if STATIC.exists():
+    assets_dir = STATIC / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_frontend(full_path: str) -> FileResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404)
+
+        static_root = STATIC.resolve()
+        candidate = (STATIC / full_path).resolve()
+        is_static_file = candidate.is_relative_to(static_root) and candidate.is_file()
+        file_path = candidate if is_static_file else static_root / "index.html"
+        return FileResponse(file_path)

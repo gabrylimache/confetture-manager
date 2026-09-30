@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-01-01T00:00:00.000Z",
+  "form_id": "FAKE_FORM_ID",
+  "form_title": "Confetture Esempio (dati inventati)",
+  "items": [
+    {
+      "item_id": "2001",
+      "index": 0,
+      "title": "Nome e cognome",
+      "help_text": "",
+      "type": "TEXT",
+      "choices": [],
+      "has_other": false
+    },
+    {
+      "item_id": "2002",
+      "index": 1,
+      "title": "Strumenti che suoni",
+      "help_text": "",
+      "type": "PARAGRAPH_TEXT",
+      "choices": [],
+      "has_other": false
+    },
+    {
+      "item_id": "1001",
+      "index": 2,
+      "title": "Brano Esempio Uno - Artista A",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce",
+        "Cori",
+        "Batteria",
+        "Basso",
+        "Chitarra principale",
+        "Chitarra ritmica",
+        "Tastiere/Piano/Synth",
+        "Sax"
+      ],
+      "has_other": true
+    },
+    {
+      "item_id": "1002",
+      "index": 3,
+      "title": "Brano Esempio Due - Artista B",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce F (+3 rispetto all'originale)",
+        "Batteria",
+        "Basso",
+        "Chitarra acustica, arpeggi",
+        "Tastiere/Piano/Synth"
+      ],
+      "has_other": true
+    },
+    {
+      "item_id": "1003",
+      "index": 4,
+      "title": "Brano Esempio Tre - Artista C",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce",
+        "Batteria",
+        "Basso",
+        "Chitarra principale"
+      ],
+      "has_other": true
+    }
+  ]
+}

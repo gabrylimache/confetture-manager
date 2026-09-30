@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-09-01T00:00:00.000Z",
+  "form_id": "FAKE_FORM_ID_2",
+  "form_title": "Confetture (fixture realistica, dati inventati)",
+  "items": [
+    {
+      "item_id": "4001",
+      "index": 0,
+      "title": "Quali strumenti vorresti suonare/canti?",
+      "help_text": "",
+      "type": "TEXT",
+      "choices": [],
+      "has_other": false
+    },
+    {
+      "item_id": "4002",
+      "index": 1,
+      "title": "Nome e Cognome",
+      "help_text": "",
+      "type": "TEXT",
+      "choices": [],
+      "has_other": false
+    },
+    {
+      "item_id": "3001",
+      "index": 2,
+      "title": "Maneater",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce",
+        "Cori",
+        "Batteria",
+        "Basso",
+        "Chitarra 2",
+        "Chitarra Ritmica",
+        "Tastiere"
+      ],
+      "has_other": true
+    },
+    {
+      "item_id": "3002",
+      "index": 3,
+      "title": "Sì, si può",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce",
+        "Batteria",
+        "Basso",
+        "Chitarra Principale/Solo",
+        "Chitarra Ritmica"
+      ],
+      "has_other": true
+    },
+    {
+      "item_id": "3003",
+      "index": 4,
+      "title": "Puozze Passà' Nu Guaio",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce",
+        "Batteria",
+        "Basso",
+        "Chitarra Acustica"
+      ],
+      "has_other": true
+    },
+    {
+      "item_id": "3004",
+      "index": 5,
+      "title": "Home Sweet Home",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce",
+        "Batteria",
+        "Basso",
+        "Piano",
+        "Chitarra Ritmica",
+        "Chitarra 2 (Solo)"
+      ],
+      "has_other": true
+    },
+    {
+      "item_id": "3005",
+      "index": 6,
+      "title": "Iris",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce F (+3 rispetto all'originale)",
+        "Batteria",
+        "Basso",
+        "Chitarra Arpeggio",
+        "Chitarra 2 (opzionale)"
+      ],
+      "has_other": true
+    },
+    {
+      "item_id": "3006",
+      "index": 7,
+      "title": "Orgoglio e dignità",
+      "help_text": "",
+      "type": "CHECKBOX",
+      "choices": [
+        "Voce",
+        "Cori",
+        "Batteria",
+        "Basso",
+        "Chitarra Elettrica"
+      ],
+      "has_other": true
+    },
+    {
+      "item_id": "4003",
+      "index": 8,
+      "title": "Dubbi o commenti? Scrivete pure qua",
+      "help_text": "",
+      "type": "PARAGRAPH_TEXT",
+      "choices": [],
+      "has_other": false
+    }
+  ]
+}

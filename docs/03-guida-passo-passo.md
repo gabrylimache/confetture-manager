@@ -1,0 +1,272 @@
+# Guida passo-passo: dall'ambiente al deploy
+
+Pensata per chi **non si sente sicuro di fare "il resto"** e si fa aiutare da un'AI. Ogni fase ha: **obiettivo → cosa chiedere all'AI → come verificare → trappole**. Non passare alla fase successiva finché i punti "Fatto quando" non sono veri.
+
+---
+
+## Come lavorare con l'AI (leggi prima)
+
+**Regole che evitano il 90% dei problemi**
+
+1. **Un pezzo alla volta.** Mai "costruisci tutta l'app". Ogni richiesta = una fetta verticale piccola (es. "lista Confetture: modello, endpoint, pagina").
+2. **Dai sempre il contesto:** `AGENTS.md` + le sezioni del PRD citate per ID (es. `IMP-7`, `A4`). L'AI lavora bene con riferimenti precisi.
+3. **Chiedi prima il piano, poi il codice.** "Prima elenca i file che creerai/modificherai e i test. Aspetta il mio ok."
+4. **Un commit Git per ogni fetta funzionante.** Se l'AI rovina qualcosa, torni indietro con `git restore .` o `git reset --hard`.
+5. **Fai eseguire i test e incolla l'output** (anche gli errori: sono utili, non vergognarti).
+6. **Non far cambiare le regole dell'algoritmo all'AI.** Se un test fallisce, si corregge il codice, non la specifica `01`. Se pensi che la specifica sia sbagliata, cambiala tu e poi fai aggiornare test e codice.
+7. **Controlla una cosa alla volta nel browser.** Dopo ogni fetta: 2 minuti di prova manuale.
+8. **Sessioni brevi e focalizzate.** Se la conversazione si allunga e l'AI "si dimentica", apri una nuova sessione e ridai `AGENTS.md` + la fase.
+
+**Modello di richiesta (copia e adatta)**
+
+```
+Contesto: leggi AGENTS.md e docs/PRD_v2.md (sezioni: <ID o titoli>).
+Obiettivo: <una frase>.
+Vincoli: rispetta lo stack di AGENTS.md; nessuna nuova dipendenza senza chiedermelo.
+Prima di scrivere codice: elenca i file che creerai/modificherai e i test che aggiungerai.
+Dopo il mio ok: implementa, esegui i test, mostrami come verificare a mano.
+```
+
+**Cosa chiedere all'AI quando qualcosa si rompe**
+
+```
+Ecco il comando che ho eseguito e l'errore completo: <incolla>.
+Spiega la causa in italiano semplice prima di proporre la correzione. Poi correggi cambiando il minimo indispensabile.
+```
+
+---
+
+## Fase 0 — Preparare Windows
+
+**Obiettivo:** avere gli strumenti giusti, una volta sola.
+
+**Installa (in quest'ordine)**
+
+1. **Git for Windows** (impostazione consigliata: *Checkout as-is, commit Unix-style line endings*).
+2. **Python 3.12.10** dal sito python.org (spunta *Add python.exe to PATH*). Verifica: `py -3.12 --version` deve dire `3.12.10`.
+3. **Node.js 22 LTS**. Verifica: `node -v` (deve essere 22.12 o superiore).
+4. **VS Code** (o l'editor/assistente AI che usi).
+5. **Docker Desktop** con WSL 2 (installalo ora, lo userai da fine Fase 1). Se chiede di abilitare WSL 2/virtualizzazione, segui le istruzioni; se la virtualizzazione è spenta va accesa nel BIOS/UEFI.
+6. Un account **GitHub** e un **repository privato** vuoto `confetture-manager`.
+
+**Trappole**
+- Metti il progetto in una cartella semplice come `C:\dev\confetture-manager`. **Non** dentro OneDrive/Desktop/Documenti sincronizzati: la sincronizzazione può bloccare o corrompere file SQLite e `node_modules`.
+- In PowerShell l'attivazione del venv può dare errore di "esecuzione script disabilitata". Soluzione una tantum: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. Oppure usa il **Prompt dei comandi** (cmd).
+
+**Fatto quando:** `git --version`, `py -3.12 --version`, `node -v`, `docker --version` rispondono senza errori.
+
+---
+
+## Fase 1 — Scheletro del progetto (+ smoke test Docker)
+
+**Obiettivo:** app minima che parte: login funzionante, pagina React con un componente shadcn, tutto anche in Docker.
+
+**1.1 Repository e cartelle**
+```
+cd C:\dev
+git clone <URL-del-tuo-repo-privato> confetture-manager
+cd confetture-manager
+```
+Copia nel repo: `docs/` (questi file), `AGENTS.md`, `apps-script/`, `fixtures/`, e i file di `templates/` nella radice (`Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env.example`, `.gitignore`, `.gitattributes`, `*.bat`). Copia `.env.example` in `.env` e cambia `SECRET_KEY`.
+
+**1.2 Backend**
+```
+mkdir backend
+cd backend
+py -3.12 -m venv venv
+venv\Scripts\activate
+```
+
+*Chiedi all'AI:* "Crea lo scheletro FastAPI in `backend/app` come in `docs/02` §3: `main.py`, `config.py` (pydantic-settings da `.env`), `db.py` (SQLAlchemy, SQLite con foreign_keys ON e WAL), `GET /api/health`, `requirements.txt` e `requirements-dev.txt` con versioni fissate, e `cli.py` con i comandi `create-admin`, `migrate`, `backup`."
+
+Lo scheletro FastAPI è in `backend/app` (configurazione da `.env`, SQLite con foreign keys e WAL, health endpoint, CLI e dipendenze fissate). Dalla cartella `backend/`, installa le dipendenze e avvia il server:
+```
+venv\Scripts\activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload
+```
+Apri `http://127.0.0.1:8000/api/health` e `http://127.0.0.1:8000/docs` (Swagger).
+
+**1.3 Autenticazione admin** (PRD §5, SEC-1, A18)
+
+*Chiedi:* "Implementa `users`, Alembic con la prima migrazione, `python -m app.cli create-admin` (chiede la password), `POST /api/auth/login|logout`, `GET /api/auth/me`, cookie di sessione firmato, registro accessi. Test pytest: senza login → 401."
+Crea l'utente: `python -m app.cli create-admin`.
+
+Implementati: modelli `users` e `admin_access_logs`, migrazione iniziale Alembic, sessione firmata e API login/logout/me. Le API private richiedono login; `/api/health`, `/api/auth/login` e `/api/public/*` sono escluse. Prima di creare il singolo account admin, dalla cartella `backend/` esegui:
+```
+python -m app.cli migrate
+python -m app.cli create-admin
+```
+Il comando chiede username e password (due volte; minimo 12 caratteri) senza mostrare la password digitata. In alternativa, `create-admin` applica automaticamente le migrazioni mancanti. Le migrazioni su un database esistente creano prima un backup SQLite coerente.
+
+**1.4 Frontend con shadcn/ui**
+In un secondo terminale, dalla radice:
+```
+npm create vite@latest frontend -- --template react-ts
+cd frontend
+npm install
+npm install tailwindcss @tailwindcss/vite
+npm install -D @types/node
+```
+Poi (o chiedi all'AI di farlo, ma è bene che tu veda i passaggi):
+1. `src/index.css` → sostituisci tutto con `@import "tailwindcss";`
+2. In `tsconfig.json` **e** `tsconfig.app.json` aggiungi `"baseUrl": "."` e `"paths": { "@/*": ["./src/*"] }`.
+3. In `vite.config.ts`: plugin `tailwindcss()`, alias `@` → `./src`, e `server.proxy` `'/api' → 'http://127.0.0.1:8000'`.
+4. `npx shadcn@latest init` (scegli lo stile e il colore base che ti piacciono: si cambiano dopo).
+5. `npx shadcn@latest add button card input label sonner`
+6. `npm run dev` → apri `http://localhost:5173`.
+
+Implementati: login shadcn collegato alla sessione, rotta protetta `/`, Home iniziale con "Nuova Confettura" disabilitato, TanStack Query, React Router e script `npm run gen:api` (con il backend attivo).
+
+**1.5 Smoke test Docker (10 minuti, non saltare)**
+```
+docker compose up --build
+```
+Apri `http://localhost:8000`: devi vedere la pagina di login servita dal container. Poi `docker compose exec app python -m app.cli create-admin` e prova il login.
+
+**Fatto quando:**
+- login funziona in sviluppo *e* in Docker;
+- `pytest` passa;
+- il repository ha il primo commit su GitHub (senza `.env`, senza `node_modules`, senza `venv`).
+
+**Trappole:** se `docker compose up` fallisce, incolla l'errore all'AI (è normale al primo colpo). Il tag `python:3.12.10-slim` dovrebbe esistere; se Docker lo rifiuta usa `python:3.12-slim`.
+
+---
+
+## Fase 2 — Dominio e database
+
+**Obiettivo:** tutte le tabelle di PRD §18 e la gestione delle Confetture.
+
+*Chiedi (in 3 richieste separate):*
+1. "Modelli SQLAlchemy e migrazione Alembic per tutte le tabelle di PRD §18, con vincoli, cascate e l'indice univoco parziale su `is_public_current`. Test: A19 (cascata) e vincoli di unicità."
+2. "Endpoint CRUD `/api/confetture` (nome univoco, data, URL form). Test."
+3. "Pagina Home: elenco, creazione, modifica, cancellazione (con `AlertDialog` di conferma), distinzione 'pubblica corrente' / 'in preparazione'."
+
+**shadcn da aggiungere:** `table`, `dialog`, `alert-dialog`, `dropdown-menu`, `badge`, `form`, `select`, `checkbox`, `switch`.
+
+**Fatto quando:** crei/modifichi/cancelli una Confettura dall'interfaccia; cancellandola non restano righe orfane (A19); la migrazione crea un backup del database prima di modificarlo.
+
+---
+
+## Fase 3 — Importazione (struttura + CSV)
+
+**Obiettivo:** dall'esportazione del Form a una Confettura popolata, senza inserire a mano gli strumenti mancanti.
+
+**3.1 Esporta la struttura dal Google Form (tu, una volta per Confettura)**
+1. Apri il Form → menu ⋮ → **Editor di script** (Apps Script).
+2. Incolla il contenuto di `apps-script/export-form-structure.gs`, salva.
+3. Esegui la funzione `exportFormStructure` (la prima volta Google chiede i permessi: è il *tuo* script sul *tuo* form).
+4. Nel registro compare il link a un file `form-structure-….json` nel tuo Drive: scaricalo.
+
+**3.2 Sviluppo (in 6 richieste separate)**
+1. "Upload e validazione del JSON di struttura (formato in `fixtures/form-structure.realistic.json`), selezione delle domande-brano, creazione di brani e slot (IMP-1…IMP-3). Creazione manuale alternativa (IMP-6)."
+2. "Tabella Famiglie con proposta automatica per parole chiave, incluso `is_required` da 'opzional' (IMP-7, IMP-8)."
+3. "Parser CSV (IMP-10…IMP-12, IMP-18) come **modulo puro** con test di regressione usando `fixtures/responses.realistic.csv` e `responses.broken-truncated.csv`: virgole nei valori delle opzioni (A22), virgolette, celle vuote, Unicode/BOM, intestazioni corrotte con proposta di riparazione (A20), trim di spazi superflui, selezioni multiple per opzioni **specifiche del brano** (nessun catalogo globale), 'Altro' come commento (A2, A3)."
+4. "Wizard di mapping **a ruoli** (non a posizione fissa): per ogni colonna l'admin sceglie nome / e-mail / strumenti dichiarati / commento generale (IMP-17, A21) / brano / ignora — verifica con `responses.realistic.csv` dove strumenti dichiarati precede il nome e l'ultima colonna è un commento generale, non un brano. Poi: anteprima, validazione con errori bloccanti riga/colonna (IMP-13…IMP-16, §8.6, A4, A5). Salva il CSV originale nel DB con hash."
+5. "Correzione dei testi nel CSV di lavoro e 'Ripristina importazione'."
+6. "Verifica manuale con il **tuo** CSV reale (non solo le fixture): importalo e controlla a occhio che i brani e le candidature siano quelli attesi prima di procedere con le fasi successive."
+
+**Fatto quando:** con i file d'esempio ottieni una Confettura con brani, slot (anche quelli senza voti), musicisti e candidature; le intestazioni corrotte vengono riconosciute e riparate solo dopo conferma; la colonna commenti generali non genera un brano fittizio; un CSV con uno strumento sconosciuto viene respinto per intero con messaggio chiaro; il secondo CSV viene rifiutato; hai provato anche il tuo CSV reale (non solo le fixture).
+
+**Trappole**
+- Le intestazioni del CSV sono i **testi** delle domande: il collegamento è fatto nel wizard, non "magicamente", e può richiedere di riparare prima un'intestazione corrotta.
+- Non dare per scontato l'ordine delle colonne: nel Form reale gli "strumenti dichiarati" vengono **prima** del nome.
+- Non costruire un catalogo globale di strumenti: ogni brano ha le sue opzioni testuali, anche se il "senso" è lo stesso (`Chitarra 2` vs `Chitarra 2 (Solo)`).
+- Quando trovi un'anomalia nuova nel tuo CSV reale, crea subito un test con dati finti che la riproduce (mai con dati reali nei test).
+
+---
+
+## Fase 4 — Algoritmo (prima i test)
+
+**Obiettivo:** implementare fedelmente `01-algoritmo.md`.
+
+*Chiedi (in ordine):*
+1. "Scrivi **solo i test** `backend/tests/test_algorithm.py` per i casi T1–T14 di `docs/01-algoritmo.md` §8, usando dataclass di input semplici. I test devono fallire perché il codice non esiste. Fammi vedere la lista."
+2. "Implementa `services/algorithm/` (modulo puro) **rispettando esattamente** le fasi 0–4 e le chiavi K1–K6. Non cambiare la specifica. Falli passare tutti."
+3. "Servizio applicativo `POST /algorithm/run`: carica lo stato dal DB, salva lo stato di undo, esegue, scrive le assegnazioni non bloccate, restituisce il riepilogo (assegnate, da decidere, critici, cambiate)."
+4. "`POST /algorithm/resolve-ties` (D-03) e `POST /undo` (A16). Test."
+
+**Fatto quando:** T1–T14 passano; due esecuzioni consecutive danno lo stesso risultato (T13); su un CSV di prova vedi un numero ragionevole di "slot da decidere" e i musicisti critici sono spiegati.
+
+**Trappole:** l'AI può "semplificare" introducendo `random`, `sorted()` per nome/ID o `set` non ordinati. Il test di determinismo (T13) serve a scoprirlo. Se i risultati su dati reali ti sembrano sbagliati, non modificare il codice a caso: descrivi la situazione, decidi tu la regola giusta, aggiorna `01` e i test, poi il codice.
+
+---
+
+## Fase 5 — Workspace: scaletta, drag-and-drop, analytics
+
+**Obiettivo:** la schermata principale del PRD §13.
+
+*Chiedi (una fetta per volta):*
+1. "`GET /workspace` con stato derivato: stato brani, carichi, medie, criticità, slot da decidere, liste extra (PRD §14, `01` §6–§7). Logica nel backend, test sui numeri."
+2. "Pagina Workspace: intestazione con azioni, blocco analytics, elenco musicisti richiudibile, scaletta con brani espandibili (shadcn `Accordion`/`Collapsible`, `Badge`, `Table`) e i colori/icone di §13.3."
+3. "Filtri di §13.4."
+4. "Assegnazione con **click** sui chip candidato, blocco/sblocco, nascondi/mostra, note, tonalità, obbligatorio/facoltativo, aggiunta slot (DOM-10)."
+5. "Drag-and-drop con `@dnd-kit`: candidato→slot, scambio, riordino brani (UI-1…UI-4). Validazione lato server; operazione non valida = annullata + toast."
+6. "Pannello laterale candidati (shadcn `Sheet`) e proposte extra con nota (EXT-1…EXT-6)."
+7. "Undo dal frontend, avviso post-rilancio (UI-6, UI-7), 'Blocca tutte le assegnazioni dei brani completi' (UI-5)."
+
+**shadcn da aggiungere:** `accordion`, `collapsible`, `sheet`, `tabs`, `tooltip`, `scroll-area`, `separator`, `progress`, `skeleton`, `alert`, `popover`, `command` (solo se serve), `toggle-group`.
+
+**Fatto quando:** A6–A11, A13, A16 sono verificabili a mano nell'interfaccia; una scaletta di ~100 brani scorre senza scatti.
+
+**Trappole:** il drag-and-drop è la parte più delicata: procedi per gradini (prima riordino brani, poi candidato→slot, poi scambio). Con `@dnd-kit` usa un `DragOverlay` e un **drag handle** per non interferire con il click.
+
+---
+
+## Fase 6 — Snapshot, PDF, backup JSON
+
+*Chiedi:*
+1. "Pubblicazione: `POST /publish` crea uno snapshot immutabile con stati `confirmed/tentative/open` (PUB-2…PUB-6, A14). Elenco degli snapshot."
+2. "PDF con ReportLab da snapshot (PDF-1…PDF-7): A4 verticale, numeri di pagina, dicitura Provvisoria/Ufficiale, distinzione dei `tentative` leggibile in bianco e nero, abbreviazione dei nomi, filtro per musicista. Test: il PDF si genera e ha ≥1 pagina; il nome file è corretto."
+3. "Export/Import JSON (BKP-1…BKP-4, A17): test di andata e ritorno su database vuoto, collisione di nome."
+
+**Fatto quando:** stampi il PDF e lo trovi utilizzabile in bianco e nero; A14, A15, A17 sono veri; il roundtrip JSON conserva tutto.
+
+**Trappole:** ReportLab e caratteri accentati/Unicode: usa un font TrueType incluso nel progetto (es. DejaVu Sans) invece del font predefinito, così accenti e simboli non si rompono.
+
+---
+
+## Fase 7 — Rifinitura e Docker di produzione
+
+- Registro accessi visibile nella Home (SEC-3).
+- Messaggi di errore chiari in italiano; stati di caricamento (`Skeleton`).
+- Comando `backup` (SQLite online backup) e backup automatico prima delle migrazioni (BKP-5). `backup.bat` lo esegue nel container.
+- Verifica **offline**: stacca Internet e usa l'app (NFR-3). Nessuna richiesta a CDN/font esterni (controlla la scheda Rete del browser).
+- README d'uso per l'admin: 1 pagina, con `start.bat`, `stop.bat`, `backup.bat`.
+- **Prova a freddo:** su un altro PC (o dopo `docker compose down -v` e nuova clonazione) segui il README da zero. Se non ti riesce da solo, il README va migliorato.
+- Ripassa i criteri A1–A19.
+
+**Fatto quando:** un'altra persona, con solo il README, riesce ad avviare l'app, importare i file d'esempio e scaricare un PDF.
+
+---
+
+## Fase 8 — Deploy
+
+**8.1 Deploy locale (l'MVP finisce qui)**
+- PC dell'admin con Docker Desktop. `start.bat` → `http://localhost:8000`.
+- Prima dell'uso reale: repository privato, `.env` con `SECRET_KEY` vera, un `backup.bat` di prova e un ripristino di prova da JSON.
+- Aggiornare l'app: `git pull` poi `start.bat` (ricostruisce l'immagine; le migrazioni girano all'avvio con backup automatico).
+
+**8.2 Sito pubblico (opzionale, dopo l'MVP — Fase 9)**
+1. Implementa `APP_MODE=public` (`02` §5): rotte pubbliche, pagine read-only, `POST /api/ingest` con `PUBLISH_TOKEN`.
+2. Scegli l'host (`02` §6). Crea l'app con la stessa immagine, volume persistente, segreti come variabili dell'host, HTTPS.
+3. Nel Workspace, il pulsante "Pubblica sul sito" invia lo snapshot.
+4. Verifica che senza login non si veda nulla di privato (A18, PRD §16).
+
+---
+
+## Riepilogo: stima dello sforzo e ordine di priorità
+
+| Fase | Contenuto | Difficoltà per te (con AI) |
+|---|---|---|
+| 0 | Ambiente | facile, mezza giornata |
+| 1 | Scheletro + shadcn + Docker smoke | media (la prima volta) |
+| 2 | Dominio e DB | facile |
+| 3 | Import | media-alta (parser e wizard) |
+| 4 | Algoritmo | media (grazie a `01` e ai test) |
+| 5 | Workspace e DnD | **alta** (la parte più lunga) |
+| 6 | Snapshot/PDF/JSON | media |
+| 7 | Rifinitura | facile-media |
+| 8 | Deploy | facile (locale) |
+
+**Se il tempo stringe**, taglia in quest'ordine: filtri secondari → analytics avanzate → drag-and-drop dei candidati (restano click + riordino) → funzione "Risolvi pareggi". **Non tagliare mai**: import corretto, algoritmo con test, blocchi, snapshot, PDF, backup JSON.

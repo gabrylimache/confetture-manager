@@ -1,0 +1,1 @@
+"""Applicazione backend Confetture Manager."""

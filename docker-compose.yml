@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    image: confetture-manager:local
+    container_name: confetture-manager
+    # Solo questo PC puo' raggiungere l'app. Per aprirla alla rete locale: "8000:8000" (sconsigliato)
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - .env
+    environment:
+      # percorso ASSOLUTO nel container (4 slash) dentro il volume con nome
+      DATABASE_URL: sqlite:////app/data/confetture.db
+      BACKUP_DIR: /app/backups
+    volumes:
+      # Il DATABASE sta in un volume Docker (disco Linux interno): affidabile per SQLite.
+      - confetture_data:/app/data
+      # I BACKUP finiscono in una cartella normale di Windows, accanto a questo file.
+      - ./backups:/app/backups
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  confetture_data:
