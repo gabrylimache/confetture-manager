@@ -250,11 +250,8 @@ Undo resta responsabilità del servizio applicativo (passo 3); il modulo puro no
 - Prima dell'uso reale: repository privato, `.env` con `SECRET_KEY` vera, un `backup.bat` di prova e un ripristino di prova da JSON.
 - Aggiornare l'app: `git pull` poi `start.bat` (ricostruisce l'immagine; le migrazioni girano all'avvio con backup automatico).
 
-**8.2 Sito pubblico (opzionale, dopo l'MVP — Fase 9)**
-1. Implementa `APP_MODE=public` (`02` §5): rotte pubbliche, pagine read-only, `POST /api/ingest` con `PUBLISH_TOKEN`.
-2. Scegli l'host (`02` §6). Crea l'app con la stessa immagine, volume persistente, segreti come variabili dell'host, HTTPS.
-3. Nel Workspace, il pulsante "Pubblica sul sito" invia lo snapshot.
-4. Verifica che senza login non si veda nulla di privato (A18, PRD §16).
+**8.2 Sito pubblico su GitHub Pages (opzionale)**
+La procedura aggiornata è in [`04-pubblicazione-github-pages.md`](./04-pubblicazione-github-pages.md): repository pubblico separato, Pages da `main`/root e token fine-grained limitato a Contents read/write. L'app locale pubblica lo snapshot con il pulsante **Pubblica sul sito**; non serve un server pubblico né `APP_MODE=public`.
 
 ---
 

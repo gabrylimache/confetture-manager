@@ -1732,6 +1732,28 @@ export function ConfetturaWorkspacePage() {
     onError: (error) => toast.error(getErrorMessage(error)),
   })
 
+  const publishToSite = useMutation({
+    mutationFn: async () => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/publish-to-site`,
+        { method: 'POST' },
+      )
+      return (await response.json()) as components['schemas']['PublishToSiteRead']
+    },
+    onSuccess: (result) => {
+      toast.success(
+        `Pubblicato sul sito alle ${new Date(result.published_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`,
+        {
+          action: {
+            label: 'Apri sito',
+            onClick: () => window.open(result.site_url, '_blank', 'noopener,noreferrer'),
+          },
+        },
+      )
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
   const editWorkspace = useMutation({
     mutationFn: async (edit: WorkspaceEdit) => {
       let input: RequestInfo | URL
@@ -1967,6 +1989,7 @@ export function ConfetturaWorkspacePage() {
     undo.isPending ||
     lockCompleteAssignments.isPending ||
     publishSnapshot.isPending ||
+    publishToSite.isPending ||
     editWorkspace.isPending
   const selectedMusicianId = musicianIdFilter
     ? Number(musicianIdFilter)
@@ -2223,12 +2246,23 @@ export function ConfetturaWorkspacePage() {
                 Pubblica
               </Button>
               {latestSnapshot ? (
-                <Button asChild variant="outline">
-                  <a href={`/api/confetture/${confetturaId}/pdf`}>
-                    <FileDown aria-hidden="true" />
-                    PDF
-                  </a>
-                </Button>
+                <>
+                  <Button asChild variant="outline">
+                    <a href={`/api/confetture/${confetturaId}/pdf`}>
+                      <FileDown aria-hidden="true" />
+                      PDF
+                    </a>
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    onClick={() => publishToSite.mutate()}
+                    variant="outline"
+                  >
+                    {publishToSite.isPending
+                      ? 'Pubblicazione…'
+                      : 'Pubblica sul sito'}
+                  </Button>
+                </>
               ) : (
                 <Button
                   aria-label="Pubblica uno snapshot prima di scaricare il PDF"

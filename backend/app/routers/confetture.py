@@ -4,11 +4,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.config import settings
 from app.models import Confettura
 from app.schemas.confettura import ConfetturaCreate, ConfetturaRead, ConfetturaUpdate
 from app.schemas.publishing import (
     PublishRequest,
     PublishedSnapshotRead,
+)
+from app.schemas.publish_site import PublishToSiteRead
+from app.services.publish_github import (
+    GitHubPublishError,
+    publish_latest_snapshot_to_github,
 )
 from app.services.publishing import (
     create_published_snapshot,
@@ -110,6 +116,33 @@ def read_published_snapshots(
     except LookupError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+
+
+@router.post(
+    "/{confettura_id}/publish-to-site",
+    response_model=PublishToSiteRead,
+)
+def publish_confettura_to_site(
+    confettura_id: int,
+    db: Session = Depends(get_db),
+) -> PublishToSiteRead:
+    try:
+        return publish_latest_snapshot_to_github(db, confettura_id, settings)
+    except LookupError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+    except GitHubPublishError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(error),
+        ) from error
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
         ) from error
 

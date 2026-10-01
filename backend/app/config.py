@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     enable_docs: bool = True
     publish_token: str = ""
     backup_dir: Path = Path("backups")
+    gh_pages_repo: str = ""
+    gh_pages_token: str = ""
 
 
 @lru_cache

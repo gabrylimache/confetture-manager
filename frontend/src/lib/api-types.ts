@@ -126,6 +126,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/confetture/{confettura_id}/publish-to-site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Confettura To Site */
+        post: operations["publish_confettura_to_site_api_confetture__confettura_id__publish_to_site_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/confetture/{confettura_id}/pdf": {
         parameters: {
             query?: never;
@@ -1234,6 +1251,18 @@ export interface components {
              */
             kind: "provisional" | "official";
         };
+        /** PublishToSiteRead */
+        PublishToSiteRead: {
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Uploaded Files */
+            uploaded_files: number;
+            /** Site Url */
+            site_url: string;
+        };
         /** PublishedSnapshotContentRead */
         PublishedSnapshotContentRead: {
             /** Confettura Name */
@@ -2001,6 +2030,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublishedSnapshotRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_confettura_to_site_api_confetture__confettura_id__publish_to_site_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishToSiteRead"];
                 };
             };
             /** @description Validation Error */
