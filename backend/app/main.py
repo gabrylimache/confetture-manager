@@ -10,6 +10,7 @@ from app.routers.auth import require_api_auth, router as auth_router
 from app.routers.algorithm import router as algorithm_router
 from app.routers.confetture import router as confetture_router
 from app.routers.csv_import import router as csv_import_router
+from app.routers.pdf import router as pdf_router
 from app.routers.structure import router as structure_router
 from app.routers.workspace import router as workspace_router
 from app.routers.workspace_edits import router as workspace_edits_router
@@ -33,6 +34,7 @@ app.add_middleware(
 )
 app.include_router(auth_router)
 app.include_router(confetture_router)
+app.include_router(pdf_router)
 app.include_router(algorithm_router)
 app.include_router(structure_router)
 app.include_router(csv_import_router)

@@ -218,8 +218,8 @@ Undo resta responsabilità del servizio applicativo (passo 3); il modulo puro no
 ## Fase 6 — Snapshot, PDF, backup JSON
 
 *Chiedi:*
-1. "Pubblicazione: `POST /publish` crea uno snapshot immutabile con stati `confirmed/tentative/open` (PUB-2…PUB-6, A14). Elenco degli snapshot."
-2. "PDF con ReportLab da snapshot (PDF-1…PDF-7): A4 verticale, numeri di pagina, dicitura Provvisoria/Ufficiale, distinzione dei `tentative` leggibile in bianco e nero, abbreviazione dei nomi, filtro per musicista. Test: il PDF si genera e ha ≥1 pagina; il nome file è corretto."
+1. **Implementato:** `POST /api/confetture/{id}/publish` crea uno snapshot immutabile provvisorio o ufficiale con i soli brani visibili e stati per-slot `locked/tentative/open` (PUB-2…PUB-4, A14). `GET /api/confetture/{id}/snapshots` restituisce lo storico; Workspace permette di pubblicare e consultarlo. Il termine `confirmed` è sostituito da `locked` come precisato in PUB-3 e D-07. Test API coprono privacy, stati, ordinamento e immutabilità.
+2. **Implementato:** PDF ReportLab A4 verticale generato solo dall'ultimo snapshot, con pagine numerate, dicitura provvisoria/ufficiale, ora UTC, stati distinguibili in bianco e nero (`tentative` in corsivo con asterisco; slot aperti “Da assegnare”), nome completo salvo necessità di abbreviazione o alias `short_name`, filtro personale per musicista e nome file conforme a PDF-6. Il PDF personale include solo assegnazioni `locked/tentative` e mantiene la posizione generale del brano. Test verificano generazione, almeno una pagina, formato A4, nomi file, filtro e autenticazione.
 3. "Export/Import JSON (BKP-1…BKP-4, A17): test di andata e ritorno su database vuoto, collisione di nome."
 
 **Fatto quando:** stampi il PDF e lo trovi utilizzabile in bianco e nero; A14, A15, A17 sono veri; il roundtrip JSON conserva tutto.

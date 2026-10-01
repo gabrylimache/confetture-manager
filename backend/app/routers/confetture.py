@@ -6,6 +6,14 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Confettura
 from app.schemas.confettura import ConfetturaCreate, ConfetturaRead, ConfetturaUpdate
+from app.schemas.publishing import (
+    PublishRequest,
+    PublishedSnapshotRead,
+)
+from app.services.publishing import (
+    create_published_snapshot,
+    list_published_snapshots,
+)
 
 router = APIRouter(prefix="/api/confetture", tags=["confetture"])
 
@@ -68,6 +76,42 @@ def create_confettura(
 @router.get("/{confettura_id}", response_model=ConfetturaRead)
 def get_confettura(confettura_id: int, db: Session = Depends(get_db)) -> Confettura:
     return _get_confettura_or_404(db, confettura_id)
+
+
+@router.post(
+    "/{confettura_id}/publish",
+    response_model=PublishedSnapshotRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def publish_confettura(
+    confettura_id: int,
+    payload: PublishRequest,
+    db: Session = Depends(get_db),
+) -> PublishedSnapshotRead:
+    try:
+        return create_published_snapshot(db, confettura_id, payload.kind)
+    except LookupError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
+
+
+@router.get(
+    "/{confettura_id}/snapshots",
+    response_model=list[PublishedSnapshotRead],
+)
+def read_published_snapshots(
+    confettura_id: int,
+    db: Session = Depends(get_db),
+) -> list[PublishedSnapshotRead]:
+    try:
+        return list_published_snapshots(db, confettura_id)
+    except LookupError as error:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        ) from error
 
 
 @router.patch("/{confettura_id}", response_model=ConfetturaRead)

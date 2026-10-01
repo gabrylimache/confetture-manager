@@ -163,6 +163,10 @@ const workspaceKey = (confetturaId: number) => [
   'confettura-workspace',
   confetturaId,
 ]
+const snapshotsKey = (confetturaId: number) => [
+  'confettura-snapshots',
+  confetturaId,
+]
 
 function getErrorMessage(error: unknown): string {
   return error instanceof ApiError
@@ -1599,6 +1603,8 @@ export function ConfetturaWorkspacePage() {
   const [pendingMoveConfirmation, setPendingMoveConfirmation] =
     useState<WorkspaceAssignmentMove | null>(null)
   const [activeDrag, setActiveDrag] = useState<WorkspaceDragData | null>(null)
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false)
+  const [pdfMusicianId, setPdfMusicianId] = useState('')
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -1611,6 +1617,16 @@ export function ConfetturaWorkspacePage() {
         `/api/confetture/${confetturaId}/workspace`,
       )
       return (await response.json()) as Workspace
+    },
+  })
+  const publishedSnapshots = useQuery({
+    queryKey: snapshotsKey(confetturaId),
+    enabled: validId,
+    queryFn: async () => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/snapshots`,
+      )
+      return (await response.json()) as components['schemas']['PublishedSnapshotRead'][]
     },
   })
 
@@ -1681,6 +1697,36 @@ export function ConfetturaWorkspacePage() {
         result.locked_count === 0
           ? 'Non ci sono nuove assegnazioni da bloccare nei brani completi.'
           : `${result.locked_count} assegnazioni dei brani completi bloccate.`,
+      )
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const publishSnapshot = useMutation({
+    mutationFn: async (kind: components['schemas']['PublishRequest']['kind']) => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/publish`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind }),
+        },
+      )
+      return (await response.json()) as components['schemas']['PublishedSnapshotRead']
+    },
+    onSuccess: async (snapshot) => {
+      setPublishDialogOpen(false)
+      setPdfMusicianId('')
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: snapshotsKey(confetturaId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: workspaceKey(confetturaId),
+        }),
+      ])
+      toast.success(
+        `Snapshot ${snapshot.kind === 'official' ? 'ufficiale' : 'provvisorio'} pubblicato.`,
       )
     },
     onError: (error) => toast.error(getErrorMessage(error)),
@@ -1895,6 +1941,31 @@ export function ConfetturaWorkspacePage() {
   }
 
   const data = workspace.data
+  const latestSnapshot = publishedSnapshots.data?.[0]
+  const pdfMusiciansById = new Map<number, string>()
+  for (const song of latestSnapshot?.snapshot.songs ?? []) {
+    for (const slot of song.slots) {
+      if (
+        slot.assignee_id !== null &&
+        slot.assignee !== null &&
+        (slot.state === 'locked' || slot.state === 'tentative')
+      ) {
+        pdfMusiciansById.set(slot.assignee_id, slot.assignee)
+      }
+    }
+  }
+  const pdfMusicians = Array.from(pdfMusiciansById, ([musicianId, musicianName]) => ({
+    musicianId,
+    musicianName,
+  }))
+    .sort((left, right) =>
+      left.musicianName.localeCompare(right.musicianName, 'it'),
+    )
+  const selectedPdfMusicianId = pdfMusicians.some(
+    ({ musicianId }) => String(musicianId) === pdfMusicianId,
+  )
+    ? pdfMusicianId
+    : ''
   const candidateSheetSelection =
     candidateSheetSlotId === null
       ? null
@@ -1911,6 +1982,7 @@ export function ConfetturaWorkspacePage() {
     runAlgorithm.isPending ||
     undo.isPending ||
     lockCompleteAssignments.isPending ||
+    publishSnapshot.isPending ||
     editWorkspace.isPending
   const selectedMusicianId = musicianIdFilter
     ? Number(musicianIdFilter)
@@ -2160,22 +2232,30 @@ export function ConfetturaWorkspacePage() {
                 Annulla
               </Button>
               <Button
-                aria-label="Pubblicazione non ancora disponibile"
-                disabled
-                title="Pubblicazione non ancora disponibile"
+                disabled={busy}
+                onClick={() => setPublishDialogOpen(true)}
                 variant="outline"
               >
                 Pubblica
               </Button>
-              <Button
-                aria-label="PDF non ancora disponibile"
-                disabled
-                title="PDF non ancora disponibile"
-                variant="outline"
-              >
-                <FileDown aria-hidden="true" />
-                PDF
-              </Button>
+              {latestSnapshot ? (
+                <Button asChild variant="outline">
+                  <a href={`/api/confetture/${confetturaId}/pdf`}>
+                    <FileDown aria-hidden="true" />
+                    PDF
+                  </a>
+                </Button>
+              ) : (
+                <Button
+                  aria-label="Pubblica uno snapshot prima di scaricare il PDF"
+                  disabled
+                  title="Pubblica uno snapshot prima di scaricare il PDF"
+                  variant="outline"
+                >
+                  <FileDown aria-hidden="true" />
+                  PDF
+                </Button>
+              )}
               <Button
                 aria-label="Esporta JSON non ancora disponibile"
                 disabled
@@ -2209,6 +2289,99 @@ export function ConfetturaWorkspacePage() {
       </header>
 
       <div className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8">
+        <section aria-labelledby="snapshots-title">
+          <Card>
+            <CardHeader>
+              <CardTitle id="snapshots-title">Snapshot pubblicati</CardTitle>
+              <CardDescription>
+                Le pubblicazioni precedenti restano immutate quando cambia la
+                scaletta di lavoro.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {publishedSnapshots.isPending ? (
+                <p className="text-sm text-muted-foreground">
+                  Caricamento snapshot…
+                </p>
+              ) : publishedSnapshots.error ? (
+                <p className="text-sm text-destructive">
+                  {getErrorMessage(publishedSnapshots.error)}
+                </p>
+              ) : publishedSnapshots.data.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Non ci sono ancora snapshot pubblicati.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {publishedSnapshots.data.map((snapshot) => (
+                    <li
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
+                      key={snapshot.id}
+                    >
+                      <Badge
+                        variant={
+                          snapshot.kind === 'official' ? 'default' : 'secondary'
+                        }
+                      >
+                        {snapshot.kind === 'official'
+                          ? 'Ufficiale'
+                          : 'Provvisoria'}
+                      </Badge>
+                      <time
+                        className="text-sm text-muted-foreground"
+                        dateTime={snapshot.published_at}
+                      >
+                        {new Date(snapshot.published_at).toLocaleString('it-IT')}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {latestSnapshot && (
+                <div className="mt-4 flex flex-wrap items-end gap-3 border-t pt-4">
+                  <div className="min-w-56 space-y-2">
+                    <label
+                      className="text-sm font-medium"
+                      htmlFor="personal-pdf-musician"
+                    >
+                      PDF personale per musicista
+                    </label>
+                    <select
+                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                      id="personal-pdf-musician"
+                      onChange={(event) => setPdfMusicianId(event.target.value)}
+                      value={selectedPdfMusicianId}
+                    >
+                      <option value="">Seleziona musicista</option>
+                      {pdfMusicians.map(({ musicianId, musicianName }) => (
+                        <option key={musicianId} value={musicianId}>
+                          {musicianName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button
+                    asChild
+                    disabled={!selectedPdfMusicianId}
+                    variant="outline"
+                  >
+                    <a
+                      href={
+                        selectedPdfMusicianId
+                          ? `/api/confetture/${confetturaId}/pdf?musician_id=${encodeURIComponent(selectedPdfMusicianId)}`
+                          : undefined
+                      }
+                    >
+                      <FileDown aria-hidden="true" />
+                      Scarica PDF personale
+                    </a>
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </section>
+
         {data.slots_to_decide.length > 0 && (
           <Card className="border-orange-300 bg-orange-50/70 shadow-none dark:border-orange-950 dark:bg-orange-950/30">
             <CardContent className="flex flex-wrap items-center gap-3 p-4">
@@ -2397,6 +2570,41 @@ export function ConfetturaWorkspacePage() {
           </span>
         </footer>
       </div>
+
+      <Dialog
+        onOpenChange={(open) => {
+          if (!publishSnapshot.isPending) setPublishDialogOpen(open)
+        }}
+        open={publishDialogOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pubblica uno snapshot</DialogTitle>
+            <DialogDescription>
+              Lo snapshot conserverà i brani visibili e le assegnazioni di
+              questo momento. Le modifiche successive alla scaletta non lo
+              cambieranno.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              disabled={publishSnapshot.isPending}
+              onClick={() => publishSnapshot.mutate('provisional')}
+              variant="outline"
+            >
+              {publishSnapshot.isPending
+                ? 'Pubblicazione…'
+                : 'Pubblica provvisoria'}
+            </Button>
+            <Button
+              disabled={publishSnapshot.isPending}
+              onClick={() => publishSnapshot.mutate('official')}
+            >
+              Pubblica ufficiale
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <SongEditorDialog
         key={editingSong?.id ?? 'closed-song'}

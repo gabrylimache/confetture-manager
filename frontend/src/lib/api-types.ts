@@ -92,6 +92,57 @@ export interface paths {
         patch: operations["update_confettura_api_confetture__confettura_id__patch"];
         trace?: never;
     };
+    "/api/confetture/{confettura_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Confettura */
+        post: operations["publish_confettura_api_confetture__confettura_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Published Snapshots */
+        get: operations["read_published_snapshots_api_confetture__confettura_id__snapshots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Confettura Pdf */
+        get: operations["download_confettura_pdf_api_confetture__confettura_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/confetture/{confettura_id}/algorithm/run": {
         parameters: {
             query?: never;
@@ -894,6 +945,73 @@ export interface components {
             /** Slots */
             slots: components["schemas"]["ManualSlotCreate"][];
         };
+        /** PublishRequest */
+        PublishRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "provisional" | "official";
+        };
+        /** PublishedSnapshotContentRead */
+        PublishedSnapshotContentRead: {
+            /** Confettura Name */
+            confettura_name: string;
+            /**
+             * Event Date
+             * Format: date
+             */
+            event_date: string;
+            /** Songs */
+            songs: components["schemas"]["PublishedSnapshotSongRead"][];
+        };
+        /** PublishedSnapshotRead */
+        PublishedSnapshotRead: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "provisional" | "official";
+            /** Schema Version */
+            schema_version: number;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            snapshot: components["schemas"]["PublishedSnapshotContentRead"];
+        };
+        /** PublishedSnapshotSlotRead */
+        PublishedSnapshotSlotRead: {
+            /** Name */
+            name: string;
+            /** Assignee */
+            assignee: string | null;
+            /** Assignee Id */
+            assignee_id?: number | null;
+            /** Assignee Short Name */
+            assignee_short_name?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "locked" | "tentative" | "open";
+        };
+        /** PublishedSnapshotSongRead */
+        PublishedSnapshotSongRead: {
+            /** Position */
+            position: number;
+            /** Title */
+            title: string;
+            /** Tonality */
+            tonality: string | null;
+            /** Public Notes */
+            public_notes: string;
+            /** Slots */
+            slots: components["schemas"]["PublishedSnapshotSlotRead"][];
+        };
         /** SongRead */
         SongRead: {
             /** Id */
@@ -1537,6 +1655,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConfetturaRead"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_confettura_api_confetture__confettura_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedSnapshotRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_published_snapshots_api_confetture__confettura_id__snapshots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedSnapshotRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_confettura_pdf_api_confetture__confettura_id__pdf_get: {
+        parameters: {
+            query?: {
+                musician_id?: number | null;
+            };
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
