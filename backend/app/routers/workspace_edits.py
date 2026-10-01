@@ -8,8 +8,10 @@ from app.db import get_db
 from app.schemas.workspace_mutations import (
     WorkspaceAddedSlotRead,
     WorkspaceAssignmentCreate,
+    WorkspaceAssignmentMove,
     WorkspaceAssignmentMutationRead,
     WorkspaceMutationRead,
+    WorkspaceSongOrderUpdate,
     WorkspaceSlotCreate,
     WorkspaceSlotUpdate,
     WorkspaceSongUpdate,
@@ -17,6 +19,8 @@ from app.schemas.workspace_mutations import (
 from app.services.workspace_mutations import (
     add_song_slot,
     assign_candidate,
+    move_assignment,
+    reorder_songs,
     set_assignment_locked,
     update_slot,
     update_song,
@@ -46,6 +50,24 @@ def patch_song(
     try:
         changed = update_song(db, song_id, payload)
     except LookupError as error:
+        raise _translate_error(error) from error
+    return WorkspaceMutationRead(changed=changed)
+
+
+@router.patch(
+    "/api/confetture/{confettura_id}/songs/order",
+    response_model=WorkspaceMutationRead,
+)
+def patch_song_order(
+    confettura_id: int,
+    payload: WorkspaceSongOrderUpdate,
+    db: Session = Depends(get_db),
+) -> WorkspaceMutationRead:
+    try:
+        changed = reorder_songs(db, confettura_id, payload)
+    except LookupError as error:
+        raise _translate_error(error) from error
+    except ValueError as error:
         raise _translate_error(error) from error
     return WorkspaceMutationRead(changed=changed)
 
@@ -116,6 +138,28 @@ def post_assignment(
         musician_id=assignment.musician_id,
         is_locked=assignment.is_locked,
     )
+
+
+@router.post(
+    "/api/assignments/move",
+    response_model=WorkspaceMutationRead,
+)
+def post_assignment_move(
+    payload: WorkspaceAssignmentMove,
+    db: Session = Depends(get_db),
+) -> WorkspaceMutationRead:
+    try:
+        changed = move_assignment(db, payload)
+    except LookupError as error:
+        raise _translate_error(error) from error
+    except ValueError as error:
+        raise _translate_error(error) from error
+    except IntegrityError as error:
+        db.rollback()
+        raise _translate_error(
+            ValueError("L'assegnazione non può essere spostata.")
+        ) from error
+    return WorkspaceMutationRead(changed=changed)
 
 
 @router.post(

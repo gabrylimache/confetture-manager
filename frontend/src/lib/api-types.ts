@@ -343,6 +343,23 @@ export interface paths {
         patch: operations["patch_song_api_songs__song_id__patch"];
         trace?: never;
     };
+    "/api/confetture/{confettura_id}/songs/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Song Order */
+        patch: operations["patch_song_order_api_confetture__confettura_id__songs_order_patch"];
+        trace?: never;
+    };
     "/api/songs/{song_id}/slots": {
         parameters: {
             query?: never;
@@ -388,6 +405,23 @@ export interface paths {
         put?: never;
         /** Post Assignment */
         post: operations["post_assignment_api_assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assignments/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Assignment Move */
+        post: operations["post_assignment_move_api_assignments_move_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -918,6 +952,23 @@ export interface components {
              * @default false
              */
             allow_double_role: boolean;
+            /**
+             * Allow Non Candidate
+             * @default false
+             */
+            allow_non_candidate: boolean;
+        };
+        /** WorkspaceAssignmentMove */
+        WorkspaceAssignmentMove: {
+            /** Source Slot Id */
+            source_slot_id: number;
+            /** Target Slot Id */
+            target_slot_id: number;
+            /**
+             * Allow Double Role
+             * @default false
+             */
+            allow_double_role: boolean;
         };
         /** WorkspaceAssignmentMutationRead */
         WorkspaceAssignmentMutationRead: {
@@ -1170,6 +1221,11 @@ export interface components {
             admin_notes?: string | null;
             /** Is Required */
             is_required?: boolean | null;
+        };
+        /** WorkspaceSongOrderUpdate */
+        WorkspaceSongOrderUpdate: {
+            /** Ordered Song Ids */
+            ordered_song_ids: number[];
         };
         /** WorkspaceSongRead */
         WorkspaceSongRead: {
@@ -1958,6 +2014,41 @@ export interface operations {
             };
         };
     };
+    patch_song_order_api_confetture__confettura_id__songs_order_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceSongOrderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     post_song_slot_api_songs__song_id__slots_post: {
         parameters: {
             query?: never;
@@ -2048,6 +2139,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceAssignmentMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_assignment_move_api_assignments_move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceAssignmentMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMutationRead"];
                 };
             };
             /** @description Validation Error */

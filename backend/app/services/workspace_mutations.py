@@ -13,8 +13,10 @@ from app.models import (
 )
 from app.schemas.workspace_mutations import (
     WorkspaceAssignmentCreate,
+    WorkspaceAssignmentMove,
     WorkspaceSlotCreate,
     WorkspaceSlotUpdate,
+    WorkspaceSongOrderUpdate,
     WorkspaceSongUpdate,
 )
 from app.services.algorithm_run import save_workspace_undo
@@ -117,12 +119,13 @@ def assign_candidate(db: Session, payload: WorkspaceAssignmentCreate) -> Assignm
     musician = db.get(Musician, payload.musician_id)
     if musician is None or musician.confettura_id != confettura.id:
         raise LookupError("Musicista non trovato in questa Confettura.")
-    if db.scalar(
+    application = db.scalar(
         select(Application.id).where(
             Application.instrument_slot_id == slot.id,
             Application.musician_id == musician.id,
         )
-    ) is None:
+    )
+    if application is None and not payload.allow_non_candidate:
         raise ValueError("Il musicista non è candidato per questo slot.")
 
     assignment = db.scalar(
@@ -152,6 +155,14 @@ def assign_candidate(db: Session, payload: WorkspaceAssignmentCreate) -> Assignm
             )
 
     save_workspace_undo(db, confettura.id, "assignment")
+    if application is None:
+        db.add(
+            Application(
+                musician_id=musician.id,
+                instrument_slot_id=slot.id,
+                source="admin",
+            )
+        )
     if assignment is None:
         assignment = Assignment(
             instrument_slot_id=slot.id,
@@ -187,3 +198,157 @@ def set_assignment_locked(
     db.commit()
     db.refresh(assignment)
     return assignment
+
+
+def move_assignment(db: Session, payload: WorkspaceAssignmentMove) -> bool:
+    if payload.source_slot_id == payload.target_slot_id:
+        return False
+
+    rows = list(
+        db.execute(
+            select(InstrumentSlot, Song, Confettura)
+            .join(Song, Song.id == InstrumentSlot.song_id)
+            .join(Confettura, Confettura.id == Song.confettura_id)
+            .where(
+                InstrumentSlot.id.in_(
+                    [payload.source_slot_id, payload.target_slot_id]
+                )
+            )
+        )
+    )
+    slots = {slot.id: (slot, song, confettura) for slot, song, confettura in rows}
+    if payload.source_slot_id not in slots or payload.target_slot_id not in slots:
+        raise LookupError("Slot non trovato.")
+
+    source_slot, source_song, source_confettura = slots[payload.source_slot_id]
+    target_slot, target_song, target_confettura = slots[payload.target_slot_id]
+    if source_confettura.id != target_confettura.id:
+        raise ValueError("Gli slot devono appartenere alla stessa Confettura.")
+
+    source_assignment = db.scalar(
+        select(Assignment).where(
+            Assignment.instrument_slot_id == source_slot.id
+        )
+    )
+    if source_assignment is None:
+        raise ValueError("Lo slot di origine non ha un'assegnazione da spostare.")
+    if source_assignment.is_locked:
+        raise ValueError("L'assegnazione di origine è bloccata.")
+
+    target_assignment = db.scalar(
+        select(Assignment).where(
+            Assignment.instrument_slot_id == target_slot.id
+        )
+    )
+    if target_assignment is not None and target_assignment.is_locked:
+        raise ValueError("L'assegnazione di destinazione è bloccata.")
+    if (
+        target_assignment is not None
+        and source_assignment.musician_id == target_assignment.musician_id
+    ):
+        return False
+
+    source_musician_id = source_assignment.musician_id
+    target_musician_id = (
+        target_assignment.musician_id if target_assignment is not None else None
+    )
+    destination_musicians = [(source_musician_id, target_slot, target_song)]
+    if target_assignment is not None:
+        destination_musicians.append(
+            (target_assignment.musician_id, source_slot, source_song)
+        )
+
+    for musician_id, destination_slot, destination_song in destination_musicians:
+        musician = db.get(Musician, musician_id)
+        if musician is None or musician.confettura_id != source_confettura.id:
+            raise LookupError("Musicista non trovato in questa Confettura.")
+        if db.scalar(
+            select(Application.id).where(
+                Application.instrument_slot_id == destination_slot.id,
+                Application.musician_id == musician_id,
+            )
+        ) is None:
+            raise ValueError(
+                "Il musicista non è candidato per lo slot di destinazione."
+            )
+        if not destination_slot.is_vocal and _has_non_vocal_assignment(
+            db,
+            musician_id,
+            destination_song.id,
+            excluded_slot_ids={source_slot.id, target_slot.id},
+        ):
+            if not payload.allow_double_role:
+                raise DoubleRoleConflict(
+                    f"{musician.full_name} ha già un ruolo non vocale in questo brano. "
+                    "Conferma il doppio ruolo per continuare."
+                )
+
+    save_workspace_undo(db, source_confettura.id, "assignment_move")
+    if target_assignment is None:
+        source_assignment.instrument_slot_id = target_slot.id
+    else:
+        source_assignment.musician_id = target_musician_id
+        target_assignment.musician_id = source_musician_id
+    db.commit()
+    return True
+
+
+def _has_non_vocal_assignment(
+    db: Session,
+    musician_id: int,
+    song_id: int,
+    *,
+    excluded_slot_ids: set[int],
+) -> bool:
+    return (
+        db.scalar(
+            select(Assignment.id)
+            .join(
+                InstrumentSlot,
+                InstrumentSlot.id == Assignment.instrument_slot_id,
+            )
+            .where(
+                InstrumentSlot.song_id == song_id,
+                InstrumentSlot.is_vocal.is_(False),
+                InstrumentSlot.id.not_in(sorted(excluded_slot_ids)),
+                Assignment.musician_id == musician_id,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def reorder_songs(
+    db: Session, confettura_id: int, payload: WorkspaceSongOrderUpdate
+) -> bool:
+    songs = list(
+        db.scalars(
+            select(Song)
+            .where(Song.confettura_id == confettura_id)
+            .order_by(Song.position, Song.id)
+        )
+    )
+    if not songs:
+        raise LookupError("Confettura non trovata o senza brani.")
+
+    current_ids = {song.id for song in songs}
+    requested_ids = payload.ordered_song_ids
+    if (
+        len(requested_ids) != len(current_ids)
+        or len(set(requested_ids)) != len(requested_ids)
+        or set(requested_ids) != current_ids
+    ):
+        raise ValueError(
+            "L'ordine deve contenere una volta ciascun brano di questa Confettura."
+        )
+
+    if requested_ids == [song.id for song in songs]:
+        return False
+
+    save_workspace_undo(db, confettura_id, "song_reorder")
+    songs_by_id = {song.id: song for song in songs}
+    for position, song_id in enumerate(requested_ids):
+        songs_by_id[song_id].position = position
+    db.commit()
+    return True

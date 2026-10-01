@@ -70,3 +70,18 @@ class WorkspaceAssignmentCreate(BaseModel):
     instrument_slot_id: int = Field(gt=0)
     musician_id: int = Field(gt=0)
     allow_double_role: bool = False
+    allow_non_candidate: bool = False
+
+
+class WorkspaceAssignmentMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_slot_id: int = Field(gt=0)
+    target_slot_id: int = Field(gt=0)
+    allow_double_role: bool = False
+
+
+class WorkspaceSongOrderUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ordered_song_ids: list[int] = Field(min_length=1)

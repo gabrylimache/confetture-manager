@@ -203,8 +203,8 @@ Undo resta responsabilità del servizio applicativo (passo 3); il modulo puro no
 2. **Completato:** pagina Workspace con intestazione e azioni disponibili, analytics, elenco musicisti richiudibile chiuso di default, scaletta espandibile e colori/icone del PRD §13.3. Pubblicazione, PDF ed export JSON restano disabilitati fino alle rispettive API.
 3. **Completato:** filtri di §13.4 per stato dei brani, carico dei musicisti, famiglia e musicista.
 4. **Implementato:** assegnazione con **click** sui chip candidato, blocco/sblocco, nascondi/mostra, note e tonalità, obbligatorio/facoltativo e aggiunta slot (DOM-10). Test backend, build e lint passano; resta lo smoke test manuale dei flussi con sessione autenticata.
-5. "Drag-and-drop con `@dnd-kit`: candidato→slot, scambio, riordino brani (UI-1…UI-4). Validazione lato server; operazione non valida = annullata + toast."
-6. "Pannello laterale candidati (shadcn `Sheet`) e proposte extra con nota (EXT-1…EXT-6)."
+5. **Implementato:** drag-and-drop con `@dnd-kit` per candidato→slot, sostituzione, spostamento/scambio tra assegnazioni e riordino brani (UI-1…UI-4); validazione lato server, annullamento con toast per operazioni non valide e Undo del riordino. Il pulsante nascondi/mostra resta allineato a destra dell’intestazione espandibile della card brano. Build/lint frontend e test API passano; resta lo smoke test manuale autenticato.
+6. **Implementato:** pannello laterale candidati con shadcn `Sheet`, proposte extra raggruppate e ordinate, ricerca di musicisti anche fuori lista, assegnazione manuale con candidatura admin e nota privata collegata allo slot (EXT-1…EXT-6). L’assegnazione extra e la candidatura sono atomiche e Undo ripristina entrambe; verificati con test API.
 7. "Undo dal frontend, avviso post-rilancio (UI-6, UI-7), 'Blocca tutte le assegnazioni dei brani completi' (UI-5)."
 
 **shadcn da aggiungere:** `accordion`, `collapsible`, `sheet`, `tabs`, `tooltip`, `scroll-area`, `separator`, `progress`, `skeleton`, `alert`, `popover`, `command` (solo se serve), `toggle-group`.
