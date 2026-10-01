@@ -653,7 +653,7 @@ function HomePage() {
                 autoFocus
                 id="json-import-name"
                 maxLength={200}
-                pattern=".*\\S.*"
+                pattern=".*\S.*"
                 onChange={(event) => setImportName(event.target.value)}
                 required
                 value={importName}
