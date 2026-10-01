@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.services.algorithm import run_algorithm
+from app.services.algorithm import resolve_ties, run_algorithm
 
 
 @dataclass(frozen=True)
@@ -215,6 +215,53 @@ def test_t3b_a_unique_assignment_resolves_an_earlier_tie() -> None:
     assert ("s2_basso", "A") in result.assignments
     assert ("s1_basso", "B") in result.assignments
     assert result.slots_to_decide == ()
+
+
+def test_t3c_opt_in_tie_resolution_uses_name_and_recalculates() -> None:
+    base_input = AlgorithmInput(
+        songs=(
+            Song(
+                song_id="s1",
+                position=1,
+                slots=(
+                    Slot(
+                        slot_id="s1_basso",
+                        song_id="s1",
+                        family="Basso",
+                        candidates=("id-z", "id-a"),
+                    ),
+                ),
+            ),
+            Song(
+                song_id="s2",
+                position=2,
+                slots=(
+                    Slot(
+                        slot_id="s2_basso",
+                        song_id="s2",
+                        family="Basso",
+                        candidates=("id-z", "id-a"),
+                    ),
+                ),
+            ),
+        ),
+        musicians={
+            "id-z": Musician("id-z"),
+            "id-a": Musician("id-a"),
+        },
+    )
+
+    result = resolve_ties(
+        base_input,
+        musician_names={"id-z": "Zulu", "id-a": "alfa"},
+    )
+
+    assert result.assignments == [
+        ("s1_basso", "id-a"),
+        ("s2_basso", "id-z"),
+    ]
+    assert result.slots_to_decide == ()
+    assert result.resolved_ties_count == 1
 
 
 def test_t4_locked_slot_is_not_modified() -> None:

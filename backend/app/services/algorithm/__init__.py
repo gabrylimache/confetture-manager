@@ -5,6 +5,7 @@ from .engine import (
     CriticalIssue,
     CriticalOption,
     SlotDecision,
+    resolve_ties,
     run_algorithm,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "CriticalIssue",
     "CriticalOption",
     "SlotDecision",
+    "resolve_ties",
     "run_algorithm",
 ]

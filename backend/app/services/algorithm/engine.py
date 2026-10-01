@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
 from .ranking import RankedMusician, top_candidates
@@ -69,6 +69,21 @@ class AlgorithmResult:
     slots_to_decide: tuple[SlotDecision, ...]
     critical: tuple[CriticalIssue, ...]
     changed_count: int
+    resolved_ties_count: int = 0
+
+
+@dataclass(frozen=True)
+class _Assignment:
+    slot_id: str
+    musician_id: str
+    locked: bool
+
+
+@dataclass(frozen=True)
+class _AlgorithmInput:
+    songs: tuple[SongInput, ...]
+    musicians: dict[str, MusicianInput]
+    existing_assignments: tuple[_Assignment, ...]
 
 
 def _unique_in_order(values: tuple[str, ...]) -> list[str]:
@@ -395,3 +410,100 @@ def run_algorithm(data: AlgorithmInput, floor: int = 3) -> AlgorithmResult:
         critical=tuple(critical),
         changed_count=changed_count,
     )
+
+
+def resolve_ties(
+    data: AlgorithmInput,
+    musician_names: dict[str, str],
+    floor: int = 3,
+) -> AlgorithmResult:
+    """Risolvi opt-in i pareggi per nome completo e rilancia le fasi (D-03, ALG-2)."""
+    locked_assignments = tuple(
+        _Assignment(
+            slot_id=assignment.slot_id,
+            musician_id=assignment.musician_id,
+            locked=True,
+        )
+        for assignment in data.existing_assignments
+        if assignment.locked
+    )
+    active_slots = [slot for song in data.songs if song.active for slot in song.slots]
+    active_slot_ids = {slot.slot_id for slot in active_slots}
+    previous_assignments = {
+        assignment.slot_id: assignment.musician_id
+        for assignment in data.existing_assignments
+        if assignment.slot_id in active_slot_ids
+    }
+    for slot in active_slots:
+        if slot.blocked_assignment is not None:
+            previous_assignments[slot.slot_id] = slot.blocked_assignment
+
+    resolved: list[_Assignment] = []
+    while True:
+        iteration_input = _AlgorithmInput(
+            songs=data.songs,
+            musicians=data.musicians,
+            existing_assignments=locked_assignments + tuple(resolved),
+        )
+        result = run_algorithm(iteration_input, floor=floor)
+        tie = next(
+            (decision for decision in result.slots_to_decide if decision.kind == "TIE"),
+            None,
+        )
+        if tie is None:
+            break
+        if any(musician_id not in musician_names for musician_id in tie.candidates):
+            raise ValueError("Nome completo mancante per un candidato in pareggio.")
+        selected = min(
+            tie.candidates,
+            key=lambda musician_id: (
+                musician_names[musician_id].casefold(),
+                musician_names[musician_id],
+            ),
+        )
+        resolved.append(
+            _Assignment(slot_id=tie.slot_id, musician_id=selected, locked=True)
+        )
+
+    locked_slot_ids = {assignment.slot_id for assignment in locked_assignments}
+    pinned_by_slot = {
+        assignment.slot_id: assignment.musician_id for assignment in resolved
+    }
+    proposals_by_slot = dict(result.assignments)
+    proposals_by_slot.update(pinned_by_slot)
+
+    active_songs = [song for song in data.songs if song.active]
+    final_locked_ids = locked_slot_ids | set(pinned_by_slot)
+    ordered_songs = sorted(
+        active_songs,
+        key=lambda song: (_song_class(song, final_locked_ids), song.position),
+    )
+    ordered_slots = [
+        slot for song in ordered_songs for slot in _song_slots_in_order(song)
+    ]
+    proposals = [
+        (slot.slot_id, proposals_by_slot[slot.slot_id])
+        for slot in ordered_slots
+        if slot.slot_id in proposals_by_slot and slot.slot_id not in locked_slot_ids
+    ]
+    final_assignments = _locked_assignments_by_slot(locked_assignments)
+    final_assignments.update(pinned_by_slot)
+    final_assignments.update(proposals_by_slot)
+    changed_count = sum(
+        previous_assignments.get(slot.slot_id) != final_assignments.get(slot.slot_id)
+        for slot in ordered_slots
+        if slot.slot_id not in locked_slot_ids
+    )
+    return replace(
+        result,
+        assignments=proposals,
+        changed_count=changed_count,
+        resolved_ties_count=len(resolved),
+    )
+
+
+def _locked_assignments_by_slot(
+    assignments: tuple[_Assignment, ...],
+) -> dict[str, str]:
+    """Converte il sottoinsieme bloccato in mappa senza introdurre spareggi (ALG-3)."""
+    return {assignment.slot_id: assignment.musician_id for assignment in assignments}

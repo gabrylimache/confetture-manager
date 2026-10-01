@@ -183,8 +183,8 @@ Apri `http://localhost:8000`: devi vedere la pagina di login servita dal contain
 *Chiedi (in ordine):*
 1. "Scrivi **solo i test** `backend/tests/test_algorithm.py` per i casi T1–T14 di `docs/01-algoritmo.md` §8, usando dataclass di input semplici. I test devono fallire perché il codice non esiste. Fammi vedere la lista."
 2. **Completato:** implementato `services/algorithm/` come modulo puro, con fasi 0–4 e chiavi K1–K6; i test golden sono verdi.
-3. "Servizio applicativo `POST /algorithm/run`: carica lo stato dal DB, salva lo stato di undo, esegue, scrive le assegnazioni non bloccate, restituisce il riepilogo (assegnate, da decidere, critici, cambiate)."
-4. "`POST /algorithm/resolve-ties` (D-03) e `POST /undo` (A16). Test."
+3. **Completato:** `POST /api/confetture/{id}/algorithm/run` carica lo stato dal DB, salva l'Undo, esegue il modulo puro, sostituisce le assegnazioni non bloccate dei brani attivi e restituisce assegnazioni, decisioni, criticità e conteggio delle modifiche.
+4. **Completato:** `POST /api/confetture/{id}/algorithm/resolve-ties` (D-03) risolve opt-in i pareggi per nome completo e si può annullare; `POST /api/confetture/{id}/undo` (A16) ripristina assegnazioni e blocchi dallo snapshot più recente.
 
 Undo resta responsabilità del servizio applicativo (passo 3); il modulo puro non salva né ripristina stato.
 
