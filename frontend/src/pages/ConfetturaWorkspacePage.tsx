@@ -1942,27 +1942,11 @@ export function ConfetturaWorkspacePage() {
 
   const data = workspace.data
   const latestSnapshot = publishedSnapshots.data?.[0]
-  const pdfMusiciansById = new Map<number, string>()
-  for (const song of latestSnapshot?.snapshot.songs ?? []) {
-    for (const slot of song.slots) {
-      if (
-        slot.assignee_id !== null &&
-        slot.assignee !== null &&
-        (slot.state === 'locked' || slot.state === 'tentative')
-      ) {
-        pdfMusiciansById.set(slot.assignee_id, slot.assignee)
-      }
-    }
-  }
-  const pdfMusicians = Array.from(pdfMusiciansById, ([musicianId, musicianName]) => ({
-    musicianId,
-    musicianName,
-  }))
-    .sort((left, right) =>
-      left.musicianName.localeCompare(right.musicianName, 'it'),
-    )
+  const pdfMusicians = [...data.musicians].sort((left, right) =>
+    left.full_name.localeCompare(right.full_name, 'it'),
+  )
   const selectedPdfMusicianId = pdfMusicians.some(
-    ({ musicianId }) => String(musicianId) === pdfMusicianId,
+    (musician) => String(musician.id) === pdfMusicianId,
   )
     ? pdfMusicianId
     : ''
@@ -2353,9 +2337,9 @@ export function ConfetturaWorkspacePage() {
                       value={selectedPdfMusicianId}
                     >
                       <option value="">Seleziona musicista</option>
-                      {pdfMusicians.map(({ musicianId, musicianName }) => (
-                        <option key={musicianId} value={musicianId}>
-                          {musicianName}
+                      {pdfMusicians.map((musician) => (
+                        <option key={musician.id} value={musician.id}>
+                          {musician.full_name}
                         </option>
                       ))}
                     </select>

@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CalendarDays,
   ExternalLink,
+  FileDown,
+  FileUp,
   ListMusic,
   Pencil,
   Plus,
   Trash2,
 } from 'lucide-react'
-import { lazy, Suspense, type FormEvent, useState } from 'react'
+import { lazy, Suspense, type FormEvent, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Navigate,
@@ -256,6 +258,10 @@ function HomePage() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Confettura | null>(null)
   const [deleting, setDeleting] = useState<Confettura | null>(null)
+  const [pendingImportBackup, setPendingImportBackup] = useState<unknown>(null)
+  const [importName, setImportName] = useState('')
+  const [importConflictOpen, setImportConflictOpen] = useState(false)
+  const importFileInput = useRef<HTMLInputElement>(null)
   const confetture = useQuery({
     queryKey: ['confetture'],
     queryFn: async () => {
@@ -300,6 +306,59 @@ function HomePage() {
       await queryClient.invalidateQueries({ queryKey: ['confetture'] })
       setDeleting(null)
       toast.success('Confettura eliminata.')
+    },
+  })
+  const importJson = useMutation({
+    mutationFn: async ({
+      backup,
+      nameOverride,
+    }: {
+      backup: unknown
+      nameOverride?: string
+    }) => {
+      const response = await apiFetch('/api/confetture/import/json', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          backup,
+          ...(nameOverride ? { name_override: nameOverride } : {}),
+        }),
+      })
+      return (await response.json()) as Confettura
+    },
+    onSuccess: async (confettura) => {
+      await queryClient.invalidateQueries({ queryKey: ['confetture'] })
+      setImportConflictOpen(false)
+      setPendingImportBackup(null)
+      toast.success('Backup JSON ripristinato.')
+      navigate(`/confetture/${confettura.id}/workspace`)
+    },
+    onError: (error, variables) => {
+      if (
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.message.includes('nome alternativo')
+      ) {
+        setPendingImportBackup(variables.backup)
+        const originalName =
+          typeof variables.backup === 'object' &&
+          variables.backup !== null &&
+          'confettura' in variables.backup &&
+          typeof variables.backup.confettura === 'object' &&
+          variables.backup.confettura !== null &&
+          'name' in variables.backup.confettura &&
+          typeof variables.backup.confettura.name === 'string'
+            ? variables.backup.confettura.name
+            : ''
+        setImportName(`${originalName} (importata)`.slice(0, 200))
+        setImportConflictOpen(true)
+        return
+      }
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : 'Importazione JSON non riuscita.',
+      )
     },
   })
   const logout = useMutation({
@@ -365,6 +424,40 @@ function HomePage() {
           >
             <Plus aria-hidden="true" />
             Nuova Confettura
+          </Button>
+        </div>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <input
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (!file) return
+              void file
+                .text()
+                .then((text) => {
+                  const backup: unknown = JSON.parse(text)
+                  importJson.mutate({ backup })
+                })
+                .catch((error: unknown) => {
+                  toast.error(
+                    error instanceof SyntaxError
+                      ? 'Il file selezionato non contiene JSON valido.'
+                      : 'Non è stato possibile leggere il file selezionato.',
+                  )
+                })
+            }}
+            ref={importFileInput}
+            type="file"
+          />
+          <Button
+            disabled={importJson.isPending}
+            onClick={() => importFileInput.current?.click()}
+            variant="outline"
+          >
+            <FileUp aria-hidden="true" />
+            {importJson.isPending ? 'Importazione…' : 'Importa backup JSON'}
           </Button>
         </div>
 
@@ -497,6 +590,15 @@ function HomePage() {
                       <Trash2 aria-hidden="true" />
                       Elimina
                     </Button>
+                    <Button asChild className="flex-1" size="sm" variant="outline">
+                      <a
+                        download
+                        href={`/api/confetture/${confettura.id}/export/json`}
+                      >
+                        <FileDown aria-hidden="true" />
+                        Esporta JSON
+                      </a>
+                    </Button>
                   </CardContent>
                 </Card>
               </li>
@@ -515,6 +617,71 @@ function HomePage() {
         }}
         open={formOpen}
       />
+
+      <Dialog
+        onOpenChange={(open) => {
+          if (!open && !importJson.isPending) {
+            setImportConflictOpen(false)
+            setPendingImportBackup(null)
+          }
+        }}
+        open={importConflictOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nome già presente</DialogTitle>
+            <DialogDescription>
+              Non è stato modificato alcun dato. Scegli un nome diverso per
+              importare il backup come nuova Confettura.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (pendingImportBackup !== null) {
+                importJson.mutate({
+                  backup: pendingImportBackup,
+                  nameOverride: importName.trim(),
+                })
+              }
+            }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="json-import-name">Nuovo nome</Label>
+              <Input
+                autoFocus
+                id="json-import-name"
+                maxLength={200}
+                pattern=".*\\S.*"
+                onChange={(event) => setImportName(event.target.value)}
+                required
+                value={importName}
+              />
+            </div>
+            {importJson.error && (
+              <p className="text-sm text-destructive" role="alert">
+                {importJson.error instanceof ApiError
+                  ? importJson.error.message
+                  : 'Importazione JSON non riuscita.'}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                disabled={importJson.isPending}
+                onClick={() => setImportConflictOpen(false)}
+                type="button"
+                variant="outline"
+              >
+                Annulla
+              </Button>
+              <Button disabled={importJson.isPending} type="submit">
+                {importJson.isPending ? 'Importazione…' : 'Importa con questo nome'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog
         onOpenChange={(open) => {

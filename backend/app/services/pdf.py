@@ -28,7 +28,7 @@ from reportlab.platypus import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Confettura, PublishedSnapshot
+from app.models import Confettura, Musician, PublishedSnapshot
 from app.schemas.publishing import (
     PublishedSnapshotContentRead,
     PublishedSnapshotSongRead,
@@ -165,6 +165,7 @@ def _build_pdf(
     snapshot: PublishedSnapshot,
     content: PublishedSnapshotContentRead,
     musician_id: int | None,
+    selected_musician_name: str | None = None,
 ) -> tuple[bytes, str]:
     _register_fonts()
     output = BytesIO()
@@ -258,7 +259,13 @@ def _build_pdf(
         if personal_songs is not None
         else []
     )
-    musician_name = personal_slots[0].assignee if personal_slots else None
+    musician_name = (
+        selected_musician_name
+        if selected_musician_name is not None
+        else personal_slots[0].assignee
+        if personal_slots
+        else None
+    )
     document = SimpleDocTemplate(
         output,
         pagesize=A4,
@@ -428,13 +435,18 @@ def generate_latest_snapshot_pdf(
     if snapshot.kind not in ("provisional", "official"):
         raise ValueError("Tipo di snapshot non valido nel database.")
     content = PublishedSnapshotContentRead.model_validate_json(snapshot.snapshot_json)
-    if musician_id is not None and not any(
-        slot.assignee_id == musician_id and slot.state in ("locked", "tentative")
-        for song in content.songs
-        for slot in song.slots
-    ):
-        raise LookupError("Il musicista non ha assegnazioni in questo snapshot.")
-    return _build_pdf(snapshot, content, musician_id)
+    musician_name = None
+    if musician_id is not None:
+        musician = db.scalar(
+            select(Musician).where(
+                Musician.id == musician_id,
+                Musician.confettura_id == confettura_id,
+            )
+        )
+        if musician is None:
+            raise LookupError("Musicista non trovato in questa Confettura.")
+        musician_name = musician.full_name
+    return _build_pdf(snapshot, content, musician_id, musician_name)
 
 
 def pdf_content_disposition(filename: str) -> str:

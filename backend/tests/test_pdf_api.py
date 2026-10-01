@@ -263,6 +263,32 @@ def test_personal_pdf_contains_only_the_musicians_locked_and_tentative_slots(
     assert client.get(f"{base_url}/pdf", params={"musician_id": 999}).status_code == 404
 
 
+def test_personal_pdf_is_available_for_a_musician_without_snapshot_assignments(
+    pdf_client: tuple[TestClient, sessionmaker[Session], dict[str, int]],
+) -> None:
+    client, test_session, ids = pdf_client
+    with test_session() as db:
+        musician = Musician(
+            confettura_id=ids["confettura"],
+            full_name="Clara Senza Assegnazioni",
+            declared_instruments_raw="Flauto",
+            admin_notes="",
+        )
+        db.add(musician)
+        db.commit()
+        musician_id = musician.id
+    base_url = f"/api/confetture/{ids['confettura']}"
+    assert (
+        client.post(f"{base_url}/publish", json={"kind": "official"}).status_code == 201
+    )
+
+    response = client.get(f"{base_url}/pdf", params={"musician_id": musician_id})
+
+    assert response.status_code == 200
+    assert response.content.startswith(b"%PDF-")
+    assert _filename_from_response(response).endswith("_Clara Senza Assegnazioni.pdf")
+
+
 def test_pdf_personal_filename_replaces_invalid_characters() -> None:
     assert _safe_filename_part('Nome: "Estate"/2026?') == "Nome_ _Estate_2026_"
 
