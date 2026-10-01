@@ -14,6 +14,7 @@ class WorkspaceConfetturaRead(BaseModel):
 
 
 class WorkspaceAssignmentRead(BaseModel):
+    id: int
     musician_id: int
     musician_name: str
     is_locked: bool
@@ -52,6 +53,7 @@ class WorkspaceSlotRead(BaseModel):
     family: str
     is_vocal: bool
     is_required: bool
+    admin_notes: str
     position: int
     assignment: WorkspaceAssignmentRead | None
     candidates: list[WorkspaceCandidateRead]
@@ -63,9 +65,11 @@ class WorkspaceSongRead(BaseModel):
     title: str
     position: int
     status: Literal["complete", "almost_complete", "incomplete", "hidden"]
+    missing_voice: bool
     is_admin_validated: bool
     tonality: str | None
     public_notes: str
+    admin_notes: str
     missing_required_slots: int
     required_slots: int
     covered_required_slots: int
@@ -107,6 +111,7 @@ class WorkspaceMusicianRead(BaseModel):
 class WorkspaceSongSummaryRead(BaseModel):
     total: int
     complete: int
+    complete_percentage: float
     almost_complete: int
     missing_one: int
     missing_two: int

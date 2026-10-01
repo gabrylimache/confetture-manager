@@ -92,6 +92,66 @@ export interface paths {
         patch: operations["update_confettura_api_confetture__confettura_id__patch"];
         trace?: never;
     };
+    "/api/confetture/{confettura_id}/algorithm/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Confettura Algorithm
+         * @description Esegue l'algoritmo e salva una nuova proposta con possibilità di Undo.
+         */
+        post: operations["run_confettura_algorithm_api_confetture__confettura_id__algorithm_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/algorithm/resolve-ties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Confettura Ties
+         * @description Risolvi esplicitamente i pareggi per nome completo (D-03).
+         */
+        post: operations["resolve_confettura_ties_api_confetture__confettura_id__algorithm_resolve_ties_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/confetture/{confettura_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Confettura Operation
+         * @description Ripristina lo stato precedente all'ultima operazione annullabile (A16).
+         */
+        post: operations["undo_confettura_operation_api_confetture__confettura_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/confetture/{confettura_id}/structure": {
         parameters: {
             query?: never;
@@ -246,6 +306,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/confetture/{confettura_id}/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Confettura Workspace
+         * @description Restituisce scaletta e stato derivato corrente per l'admin.
+         */
+        get: operations["read_confettura_workspace_api_confetture__confettura_id__workspace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/songs/{song_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Song */
+        patch: operations["patch_song_api_songs__song_id__patch"];
+        trace?: never;
+    };
+    "/api/songs/{song_id}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Song Slot */
+        post: operations["post_song_slot_api_songs__song_id__slots_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slots/{slot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Slot */
+        patch: operations["patch_slot_api_slots__slot_id__patch"];
+        trace?: never;
+    };
+    "/api/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Assignment */
+        post: operations["post_assignment_api_assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assignments/{assignment_id}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Assignment Lock */
+        post: operations["post_assignment_lock_api_assignments__assignment_id__lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assignments/{assignment_id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Assignment Unlock */
+        post: operations["post_assignment_unlock_api_assignments__assignment_id__unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -267,6 +449,74 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AlgorithmAssignmentRead */
+        AlgorithmAssignmentRead: {
+            /** Slot Id */
+            slot_id: number;
+            /** Musician Id */
+            musician_id: number;
+        };
+        /** AlgorithmCriticalOptionRead */
+        AlgorithmCriticalOptionRead: {
+            /** Slot Id */
+            slot_id: number;
+            /** Assigned Musician Id */
+            assigned_musician_id: number | null;
+            /** Locked */
+            locked: boolean;
+        };
+        /** AlgorithmCriticalRead */
+        AlgorithmCriticalRead: {
+            /** Musician Id */
+            musician_id: number;
+            /** Kind */
+            kind: string;
+            /** Options */
+            options: components["schemas"]["AlgorithmCriticalOptionRead"][];
+        };
+        /** AlgorithmRunRead */
+        AlgorithmRunRead: {
+            /** Assignments */
+            assignments: components["schemas"]["AlgorithmAssignmentRead"][];
+            /** Slots To Decide */
+            slots_to_decide: components["schemas"]["AlgorithmSlotDecisionRead"][];
+            /** Critical */
+            critical: components["schemas"]["AlgorithmCriticalRead"][];
+            /** Changed Count */
+            changed_count: number;
+            /**
+             * Resolved Ties Count
+             * @default 0
+             */
+            resolved_ties_count: number;
+        };
+        /** AlgorithmSlotDecisionRead */
+        AlgorithmSlotDecisionRead: {
+            /** Slot Id */
+            slot_id: number;
+            /** Kind */
+            kind: string;
+            /** Candidates */
+            candidates: number[];
+        };
+        /** AlgorithmUndoAssignmentRead */
+        AlgorithmUndoAssignmentRead: {
+            /** Slot Id */
+            slot_id: number;
+            /** Musician Id */
+            musician_id: number;
+            /** Is Locked */
+            is_locked: boolean;
+        };
+        /** AlgorithmUndoRead */
+        AlgorithmUndoRead: {
+            /** Restored */
+            restored: boolean;
+            /** Action Type */
+            action_type: string;
+            /** Assignments */
+            assignments: components["schemas"]["AlgorithmUndoAssignmentRead"][];
+        };
         /** ConfetturaCreate */
         ConfetturaCreate: {
             /** Name */
@@ -642,6 +892,357 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** WorkspaceAddedSlotRead */
+        WorkspaceAddedSlotRead: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family: string;
+            /** Is Vocal */
+            is_vocal: boolean;
+            /** Is Required */
+            is_required: boolean;
+            /** Position */
+            position: number;
+        };
+        /** WorkspaceAssignmentCreate */
+        WorkspaceAssignmentCreate: {
+            /** Instrument Slot Id */
+            instrument_slot_id: number;
+            /** Musician Id */
+            musician_id: number;
+            /**
+             * Allow Double Role
+             * @default false
+             */
+            allow_double_role: boolean;
+        };
+        /** WorkspaceAssignmentMutationRead */
+        WorkspaceAssignmentMutationRead: {
+            /** Id */
+            id: number;
+            /** Instrument Slot Id */
+            instrument_slot_id: number;
+            /** Musician Id */
+            musician_id: number;
+            /** Is Locked */
+            is_locked: boolean;
+        };
+        /** WorkspaceAssignmentRead */
+        WorkspaceAssignmentRead: {
+            /** Id */
+            id: number;
+            /** Musician Id */
+            musician_id: number;
+            /** Musician Name */
+            musician_name: string;
+            /** Is Locked */
+            is_locked: boolean;
+        };
+        /** WorkspaceCandidateRead */
+        WorkspaceCandidateRead: {
+            /** Musician Id */
+            musician_id: number;
+            /** Musician Name */
+            musician_name: string;
+        };
+        /** WorkspaceConfetturaRead */
+        WorkspaceConfetturaRead: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Event Date */
+            event_date: string;
+            /** Form Url */
+            form_url: string | null;
+            /** Is Public Current */
+            is_public_current: boolean;
+        };
+        /** WorkspaceCriticalOptionRead */
+        WorkspaceCriticalOptionRead: {
+            /** Slot Id */
+            slot_id: number;
+            /** Slot Name */
+            slot_name: string;
+            /** Song Id */
+            song_id: number;
+            /** Song Title */
+            song_title: string;
+            /** Assigned Musician Id */
+            assigned_musician_id: number | null;
+            /** Assigned Musician Name */
+            assigned_musician_name: string | null;
+            /** Is Locked */
+            is_locked: boolean;
+        };
+        /** WorkspaceCriticalRead */
+        WorkspaceCriticalRead: {
+            /** Musician Id */
+            musician_id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "NO_SONGS" | "BELOW_FLOOR";
+            /** Options */
+            options: components["schemas"]["WorkspaceCriticalOptionRead"][];
+        };
+        /** WorkspaceExtraCandidateRead */
+        WorkspaceExtraCandidateRead: {
+            /** Musician Id */
+            musician_id: number;
+            /** Musician Name */
+            musician_name: string;
+            /** Reliability */
+            reliability: number;
+            /** Reliability Band */
+            reliability_band: number;
+            /** Load */
+            load: number;
+            /** Family Average Load */
+            family_average_load: number;
+            /** Load Delta */
+            load_delta: number;
+            /** Warning */
+            warning: boolean;
+        };
+        /** WorkspaceExtraGroupRead */
+        WorkspaceExtraGroupRead: {
+            /** Reliability Band */
+            reliability_band: number;
+            /** Load Delta */
+            load_delta: number;
+            /** Candidates */
+            candidates: components["schemas"]["WorkspaceExtraCandidateRead"][];
+        };
+        /** WorkspaceExtraSuggestionRead */
+        WorkspaceExtraSuggestionRead: {
+            /** Slot Id */
+            slot_id: number;
+            /** Groups */
+            groups: components["schemas"]["WorkspaceExtraGroupRead"][];
+        };
+        /** WorkspaceFamilyAnalyticsRead */
+        WorkspaceFamilyAnalyticsRead: {
+            /** Family */
+            family: string;
+            /** Average Load */
+            average_load: number;
+            /** Musician Count */
+            musician_count: number;
+            /** Load Distribution */
+            load_distribution: {
+                [key: string]: number;
+            };
+        };
+        /** WorkspaceMusicianRead */
+        WorkspaceMusicianRead: {
+            /** Id */
+            id: number;
+            /** Full Name */
+            full_name: string;
+            /** Short Name */
+            short_name: string | null;
+            /** Email */
+            email: string | null;
+            /** Declared Instruments Raw */
+            declared_instruments_raw: string;
+            /** Admin Notes */
+            admin_notes: string;
+            /** Reliability */
+            reliability: number;
+            /** Suggested Song Limit */
+            suggested_song_limit: number | null;
+            /** Is Organizer */
+            is_organizer: boolean;
+            /** Load */
+            load: number;
+            /** Applications */
+            applications: number;
+            /** Fill */
+            fill: number;
+            /** Family Applications */
+            family_applications: {
+                [key: string]: number;
+            };
+            /** Family Loads */
+            family_loads: {
+                [key: string]: number;
+            };
+            /** Main Family */
+            main_family: string | null;
+            /** Is Critical */
+            is_critical: boolean;
+            /** Critical Kind */
+            critical_kind: ("NO_SONGS" | "BELOW_FLOOR") | null;
+            /** Is Below Family Average */
+            is_below_family_average: boolean;
+            /** Is High Load */
+            is_high_load: boolean;
+        };
+        /** WorkspaceMusicianSummaryRead */
+        WorkspaceMusicianSummaryRead: {
+            /** Total */
+            total: number;
+            /** With Assignments */
+            with_assignments: number;
+            /** Without Assignments */
+            without_assignments: number;
+            /** With One Song */
+            with_one_song: number;
+            /** Critical */
+            critical: number;
+            /** Below Family Average */
+            below_family_average: number;
+            /** High Load */
+            high_load: number;
+        };
+        /** WorkspaceMutationRead */
+        WorkspaceMutationRead: {
+            /** Changed */
+            changed: boolean;
+        };
+        /** WorkspaceRead */
+        WorkspaceRead: {
+            confettura: components["schemas"]["WorkspaceConfetturaRead"];
+            /** Songs */
+            songs: components["schemas"]["WorkspaceSongRead"][];
+            /** Musicians */
+            musicians: components["schemas"]["WorkspaceMusicianRead"][];
+            song_summary: components["schemas"]["WorkspaceSongSummaryRead"];
+            musician_summary: components["schemas"]["WorkspaceMusicianSummaryRead"];
+            /** Family Analytics */
+            family_analytics: components["schemas"]["WorkspaceFamilyAnalyticsRead"][];
+            /** Slots To Decide */
+            slots_to_decide: components["schemas"]["WorkspaceSlotDecisionRead"][];
+            /** Critical */
+            critical: components["schemas"]["WorkspaceCriticalRead"][];
+            /** Extra Suggestions */
+            extra_suggestions: components["schemas"]["WorkspaceExtraSuggestionRead"][];
+        };
+        /** WorkspaceSlotCreate */
+        WorkspaceSlotCreate: {
+            /** Display Name */
+            display_name: string;
+        };
+        /** WorkspaceSlotDecisionRead */
+        WorkspaceSlotDecisionRead: {
+            /** Slot Id */
+            slot_id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "TIE" | "DOUBLE_ROLE";
+            /** Candidates */
+            candidates: number[];
+        };
+        /** WorkspaceSlotRead */
+        WorkspaceSlotRead: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family: string;
+            /** Is Vocal */
+            is_vocal: boolean;
+            /** Is Required */
+            is_required: boolean;
+            /** Admin Notes */
+            admin_notes: string;
+            /** Position */
+            position: number;
+            assignment: components["schemas"]["WorkspaceAssignmentRead"] | null;
+            /** Candidates */
+            candidates: components["schemas"]["WorkspaceCandidateRead"][];
+            /** Extra Suggestions */
+            extra_suggestions: components["schemas"]["WorkspaceExtraGroupRead"][];
+        };
+        /** WorkspaceSlotUpdate */
+        WorkspaceSlotUpdate: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Admin Notes */
+            admin_notes?: string | null;
+            /** Is Required */
+            is_required?: boolean | null;
+        };
+        /** WorkspaceSongRead */
+        WorkspaceSongRead: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Position */
+            position: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "almost_complete" | "incomplete" | "hidden";
+            /** Missing Voice */
+            missing_voice: boolean;
+            /** Is Admin Validated */
+            is_admin_validated: boolean;
+            /** Tonality */
+            tonality: string | null;
+            /** Public Notes */
+            public_notes: string;
+            /** Admin Notes */
+            admin_notes: string;
+            /** Missing Required Slots */
+            missing_required_slots: number;
+            /** Required Slots */
+            required_slots: number;
+            /** Covered Required Slots */
+            covered_required_slots: number;
+            /** Slots */
+            slots: components["schemas"]["WorkspaceSlotRead"][];
+        };
+        /** WorkspaceSongSummaryRead */
+        WorkspaceSongSummaryRead: {
+            /** Total */
+            total: number;
+            /** Complete */
+            complete: number;
+            /** Complete Percentage */
+            complete_percentage: number;
+            /** Almost Complete */
+            almost_complete: number;
+            /** Missing One */
+            missing_one: number;
+            /** Missing Two */
+            missing_two: number;
+            /** Without Voice */
+            without_voice: number;
+            /** Incomplete */
+            incomplete: number;
+            /** Hidden */
+            hidden: number;
+            /** Published Snapshots */
+            published_snapshots: number;
+        };
+        /** WorkspaceSongUpdate */
+        WorkspaceSongUpdate: {
+            /** Tonality */
+            tonality?: string | null;
+            /**
+             * Public Notes
+             * @default
+             */
+            public_notes: string;
+            /**
+             * Admin Notes
+             * @default
+             */
+            admin_notes: string;
+            /** Is Hidden */
+            is_hidden?: boolean | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -857,6 +1458,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfetturaRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_confettura_algorithm_api_confetture__confettura_id__algorithm_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlgorithmRunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_confettura_ties_api_confetture__confettura_id__algorithm_resolve_ties_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlgorithmRunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_confettura_operation_api_confetture__confettura_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlgorithmUndoRead"];
                 };
             };
             /** @description Validation Error */
@@ -1185,6 +1879,237 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CsvResetRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_confettura_workspace_api_confetture__confettura_id__workspace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_song_api_songs__song_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceSongUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_song_slot_api_songs__song_id__slots_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceSlotCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAddedSlotRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_slot_api_slots__slot_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceSlotUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_assignment_api_assignments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAssignmentMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_assignment_lock_api_assignments__assignment_id__lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAssignmentMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_assignment_unlock_api_assignments__assignment_id__unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAssignmentMutationRead"];
                 };
             };
             /** @description Validation Error */

@@ -327,6 +327,7 @@ def test_workspace_calculates_song_states_and_analytics_from_current_assignments
     assert workspace["song_summary"] == {
         "total": 4,
         "complete": 1,
+        "complete_percentage": pytest.approx(100 / 3),
         "almost_complete": 1,
         "missing_one": 1,
         "missing_two": 1,
@@ -343,6 +344,8 @@ def test_workspace_calculates_song_states_and_analytics_from_current_assignments
     ]
     assert workspace["songs"][2]["is_admin_validated"] is True
     assert workspace["songs"][2]["missing_required_slots"] == 2
+    assert workspace["songs"][2]["missing_voice"] is True
+    assert workspace["songs"][0]["missing_voice"] is False
 
     musicians = {musician["full_name"]: musician for musician in workspace["musicians"]}
     assert musicians["Alfa"]["load"] == 1
@@ -492,6 +495,28 @@ def test_workspace_reports_tied_slots_without_persisting_derived_data(
             )
             is None
         )
+
+
+def test_workspace_uses_zero_complete_percentage_when_no_active_songs_exist(
+    workspace_client: tuple[TestClient, sessionmaker[Session]],
+) -> None:
+    client, test_session = workspace_client
+    with test_session() as db:
+        confettura = Confettura(
+            name="Workspace vuoto",
+            event_date=date(2026, 10, 1),
+        )
+        db.add(confettura)
+        db.commit()
+        confettura_id = confettura.id
+
+    response = client.get(f"/api/confetture/{confettura_id}/workspace")
+
+    assert response.status_code == 200
+    summary = response.json()["song_summary"]
+    assert summary["total"] == 0
+    assert summary["complete"] == 0
+    assert summary["complete_percentage"] == 0
 
 
 def test_workspace_requires_authentication_and_returns_not_found(

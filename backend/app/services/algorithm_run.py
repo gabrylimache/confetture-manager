@@ -207,7 +207,26 @@ def load_algorithm_data(db: Session, confettura_id: int) -> AlgorithmData:
 
 
 def _assignment_snapshot(db: Session, confettura_id: int) -> str:
-    """Serializza tutte le assegnazioni prima della modifica (UI-6, ALG-4)."""
+    """Serializza lo stato modificabile della Confettura prima dell'operazione."""
+    songs = list(
+        db.scalars(
+            select(Song)
+            .where(Song.confettura_id == confettura_id)
+            .order_by(Song.id)
+        )
+    )
+    song_ids = [song.id for song in songs]
+    slots = (
+        list(
+            db.scalars(
+                select(InstrumentSlot)
+                .where(InstrumentSlot.song_id.in_(song_ids))
+                .order_by(InstrumentSlot.id)
+            )
+        )
+        if song_ids
+        else []
+    )
     rows = db.execute(
         select(
             Assignment.id,
@@ -229,7 +248,48 @@ def _assignment_snapshot(db: Session, confettura_id: int) -> str:
         }
         for assignment_id, slot_id, musician_id, is_locked in rows
     ]
-    return json.dumps({"assignments": state}, separators=(",", ":"), sort_keys=True)
+    return json.dumps(
+        {
+            "assignments": state,
+            "songs": [
+                {
+                    "id": song.id,
+                    "title": song.title,
+                    "tonality": song.tonality,
+                    "public_notes": song.public_notes,
+                    "admin_notes": song.admin_notes,
+                    "is_hidden": song.is_hidden,
+                    "is_admin_validated": song.is_admin_validated,
+                }
+                for song in songs
+            ],
+            "slots": [
+                {
+                    "id": slot.id,
+                    "song_id": slot.song_id,
+                    "display_name": slot.display_name,
+                    "family": slot.family,
+                    "is_vocal": slot.is_vocal,
+                    "is_required": slot.is_required,
+                    "position": slot.position,
+                    "admin_notes": slot.admin_notes,
+                }
+                for slot in slots
+            ],
+        },
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+
+
+def save_workspace_undo(db: Session, confettura_id: int, action_type: str) -> None:
+    """Salva lo stato completo prima di una modifica annullabile (UI-6)."""
+    _save_undo_state(
+        db,
+        confettura_id,
+        _assignment_snapshot(db, confettura_id),
+        action_type,
+    )
 
 
 def _save_undo_state(
@@ -329,7 +389,7 @@ class UndoResult:
     assignments: tuple[AlgorithmAssignment, ...]
 
 
-def _parse_undo_snapshot(state_json: str) -> list[dict[str, object]]:
+def _parse_undo_snapshot(state_json: str) -> dict[str, list[dict[str, object]]]:
     """Valida il formato dello snapshot prima di ripristinare righe (UI-6)."""
     try:
         snapshot = json.loads(state_json)
@@ -339,7 +399,17 @@ def _parse_undo_snapshot(state_json: str) -> list[dict[str, object]]:
         snapshot.get("assignments"), list
     ):
         raise ValueError("Lo stato Undo salvato non contiene le assegnazioni.")
-    assignments = snapshot["assignments"]
+    parsed: dict[str, list[dict[str, object]]] = {
+        "assignments": snapshot["assignments"]
+    }
+    for collection in ("songs", "slots"):
+        if collection not in snapshot:
+            continue
+        values = snapshot[collection]
+        if not isinstance(values, list):
+            raise ValueError(f"Lo stato Undo contiene {collection} non validi.")
+        parsed[collection] = values
+    assignments = parsed["assignments"]
     for item in assignments:
         if (
             not isinstance(item, dict)
@@ -351,7 +421,36 @@ def _parse_undo_snapshot(state_json: str) -> list[dict[str, object]]:
             raise ValueError("Lo stato Undo contiene un'assegnazione non valida.")
     if len({item["instrument_slot_id"] for item in assignments}) != len(assignments):
         raise ValueError("Lo stato Undo contiene slot duplicati.")
-    return assignments
+    for item in parsed["songs"]:
+        if (
+            not isinstance(item, dict)
+            or type(item.get("id")) is not int
+            or not isinstance(item.get("title"), str)
+            or (item.get("tonality") is not None and not isinstance(item["tonality"], str))
+            or not isinstance(item.get("public_notes"), str)
+            or not isinstance(item.get("admin_notes"), str)
+            or not isinstance(item.get("is_hidden"), bool)
+            or not isinstance(item.get("is_admin_validated"), bool)
+        ):
+            raise ValueError("Lo stato Undo contiene un brano non valido.")
+    for item in parsed["slots"]:
+        if (
+            not isinstance(item, dict)
+            or type(item.get("id")) is not int
+            or type(item.get("song_id")) is not int
+            or not isinstance(item.get("display_name"), str)
+            or not isinstance(item.get("family"), str)
+            or not isinstance(item.get("is_vocal"), bool)
+            or not isinstance(item.get("is_required"), bool)
+            or type(item.get("position")) is not int
+            or not isinstance(item.get("admin_notes"), str)
+        ):
+            raise ValueError("Lo stato Undo contiene uno slot non valido.")
+    if len({item["id"] for item in parsed["songs"]}) != len(parsed["songs"]):
+        raise ValueError("Lo stato Undo contiene brani duplicati.")
+    if len({item["id"] for item in parsed["slots"]}) != len(parsed["slots"]):
+        raise ValueError("Lo stato Undo contiene slot duplicati.")
+    return parsed
 
 
 def undo_last_operation(db: Session, confettura_id: int) -> UndoResult:
@@ -368,13 +467,29 @@ def undo_last_operation(db: Session, confettura_id: int) -> UndoResult:
     if undo_state is None:
         raise ValueError("Non ci sono operazioni da annullare.")
 
-    snapshot_assignments = _parse_undo_snapshot(undo_state.state_json)
-    confettura_slot_ids = set(
+    snapshot = _parse_undo_snapshot(undo_state.state_json)
+    snapshot_assignments = snapshot["assignments"]
+    snapshot_songs = snapshot.get("songs")
+    snapshot_slots = snapshot.get("slots")
+    confettura_songs = list(
+        db.scalars(select(Song).where(Song.confettura_id == confettura_id))
+    )
+    confettura_song_ids = {song.id for song in confettura_songs}
+    if snapshot_songs is not None and any(
+        item["id"] not in confettura_song_ids for item in snapshot_songs
+    ):
+        raise ValueError(
+            "Lo stato Undo non è più compatibile con la struttura della Confettura."
+        )
+    confettura_slots = list(
         db.scalars(
-            select(InstrumentSlot.id)
+            select(InstrumentSlot)
             .join(Song, Song.id == InstrumentSlot.song_id)
             .where(Song.confettura_id == confettura_id)
         )
+    )
+    confettura_slot_ids = set(
+        slot.id for slot in confettura_slots
     )
     confettura_musician_ids = set(
         db.scalars(select(Musician.id).where(Musician.confettura_id == confettura_id))
@@ -387,10 +502,55 @@ def undo_last_operation(db: Session, confettura_id: int) -> UndoResult:
         raise ValueError(
             "Lo stato Undo non è più compatibile con la struttura della Confettura."
         )
+    if snapshot_slots is not None and any(
+        item["song_id"] not in confettura_song_ids for item in snapshot_slots
+    ):
+        raise ValueError(
+            "Lo stato Undo non è più compatibile con la struttura della Confettura."
+        )
 
+    snapshot_slot_ids = (
+        {int(item["id"]) for item in snapshot_slots}
+        if snapshot_slots is not None
+        else {slot.id for slot in confettura_slots}
+    )
     db.execute(
         delete(Assignment).where(Assignment.instrument_slot_id.in_(confettura_slot_ids))
     )
+    if snapshot_slots is not None:
+        db.execute(
+            delete(InstrumentSlot).where(
+                InstrumentSlot.id.in_(
+                    {slot.id for slot in confettura_slots} - snapshot_slot_ids
+                )
+            )
+        )
+    songs_by_id = {song.id: song for song in confettura_songs}
+    if snapshot_songs is not None:
+        for item in snapshot_songs:
+            song = songs_by_id[int(item["id"])]
+            song.title = str(item["title"])
+            song.tonality = (
+                str(item["tonality"]) if item["tonality"] is not None else None
+            )
+            song.public_notes = str(item["public_notes"])
+            song.admin_notes = str(item["admin_notes"])
+            song.is_hidden = bool(item["is_hidden"])
+            song.is_admin_validated = bool(item["is_admin_validated"])
+    slots_by_id = {slot.id: slot for slot in confettura_slots}
+    if snapshot_slots is not None:
+        for item in snapshot_slots:
+            slot = slots_by_id.get(int(item["id"]))
+            if slot is None:
+                raise ValueError(
+                    "Lo stato Undo non è più compatibile con la struttura della Confettura."
+                )
+            slot.display_name = str(item["display_name"])
+            slot.family = str(item["family"])
+            slot.is_vocal = bool(item["is_vocal"])
+            slot.is_required = bool(item["is_required"])
+            slot.position = int(item["position"])
+            slot.admin_notes = str(item["admin_notes"])
     restored = tuple(
         AlgorithmAssignment(
             slot_id=str(item["instrument_slot_id"]),

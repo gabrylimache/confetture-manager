@@ -248,7 +248,7 @@ Il colore non è mai l'unico segnale: sempre anche icona o testo.
 
 ### 13.4 Filtri
 
-Tutti i brani · incompleti · quasi completi · slot da decidere · nascosti · musicisti senza assegnazioni · musicisti con pochi brani · sopra la soglia (solo se impostata) · famiglia strumentale · musicista.
+Tutti i brani · incompleti · quasi completi · slot da decidere · nascosti · musicisti senza assegnazioni · musicisti con pochi brani (1–2 assegnazioni; senza brani è un filtro separato) · sopra la soglia personale (solo se impostata) · famiglia strumentale · musicista.
 
 ### 13.5 Drag-and-drop e click
 

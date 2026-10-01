@@ -7,7 +7,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { lazy, Suspense, type FormEvent, useState } from 'react'
 import {
   BrowserRouter,
   Navigate,
@@ -51,6 +51,12 @@ import type { paths } from '@/lib/api-types'
 import { ConfetturaCsvImportPage } from '@/pages/ConfetturaCsvImportPage'
 import { ConfetturaFamiliesPage } from '@/pages/ConfetturaFamiliesPage'
 import { ConfetturaStructurePage } from '@/pages/ConfetturaStructurePage'
+
+const ConfetturaWorkspacePage = lazy(() =>
+  import('@/pages/ConfetturaWorkspacePage').then(({ ConfetturaWorkspacePage }) => ({
+    default: ConfetturaWorkspacePage,
+  })),
+)
 
 type AuthUser =
   paths['/api/auth/me']['get']['responses'][200]['content']['application/json']
@@ -337,7 +343,7 @@ function HomePage() {
         </div>
       </header>
 
-      <section className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
+      <section className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-20">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-sm font-medium text-muted-foreground">
@@ -404,7 +410,7 @@ function HomePage() {
           </Card>
         )}
         {!!confetture.data?.length && (
-          <ul className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="mt-10 grid gap-4 sm:grid-cols-2">
             {confetture.data.map((confettura) => (
               <li key={confettura.id}>
                 <Card className="h-full bg-background transition-shadow hover:shadow-md">
@@ -447,8 +453,18 @@ function HomePage() {
                       </a>
                     )}
                   </CardHeader>
-                  <CardContent className="flex justify-end gap-2">
+                  <CardContent className="flex flex-wrap items-center justify-end gap-2">
                     <Button
+                      className="flex-1"
+                      onClick={() =>
+                        navigate(`/confetture/${confettura.id}/workspace`)
+                      }
+                      size="sm"
+                    >
+                      Apri workspace
+                    </Button>
+                    <Button
+                      className="flex-1"
                       onClick={() =>
                         navigate(`/confetture/${confettura.id}/structure`)
                       }
@@ -459,6 +475,7 @@ function HomePage() {
                       Brani e slot
                     </Button>
                     <Button
+                      className="flex-1"
                       aria-label={`Modifica ${confettura.name}`}
                       onClick={() => {
                         setEditing(confettura)
@@ -471,6 +488,7 @@ function HomePage() {
                       Modifica
                     </Button>
                     <Button
+                      className="flex-1"
                       aria-label={`Elimina ${confettura.name}`}
                       onClick={() => setDeleting(confettura)}
                       size="sm"
@@ -672,6 +690,14 @@ function App() {
       <Routes>
         <Route element={<ProtectedRoute />}>
           <Route element={<HomePage />} path="/" />
+          <Route
+            element={
+              <Suspense fallback={<LoadingScreen />}>
+                <ConfetturaWorkspacePage />
+              </Suspense>
+            }
+            path="/confetture/:id/workspace"
+          />
           <Route
             element={<ConfetturaStructurePage />}
             path="/confetture/:id/structure"

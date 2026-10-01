@@ -208,6 +208,7 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
         list(
             db.execute(
                 select(
+                    Assignment.id,
                     Assignment.instrument_slot_id,
                     Assignment.musician_id,
                     Assignment.is_locked,
@@ -248,15 +249,16 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
         musician_application_slots[musician_id].append(slot_id)
     assignments = {
         slot_id: Assignment(
+            id=assignment_id,
             instrument_slot_id=slot_id,
             musician_id=musician_id,
             is_locked=is_locked,
         )
-        for slot_id, musician_id, is_locked in assignment_rows
+        for assignment_id, slot_id, musician_id, is_locked in assignment_rows
     }
     if any(
         musician_id not in musicians_by_id
-        for _slot_id, musician_id, _is_locked in assignment_rows
+        for _assignment_id, _slot_id, musician_id, _is_locked in assignment_rows
     ):
         raise ValueError("Un'assegnazione non appartiene alla Confettura.")
 
@@ -493,6 +495,13 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
     song_summary = WorkspaceSongSummaryRead(
         total=len(songs),
         complete=sum(stats.status == "complete" for stats in active_stats),
+        complete_percentage=(
+            sum(stats.status == "complete" for stats in active_stats)
+            / len(active_stats)
+            * 100
+            if active_stats
+            else 0.0
+        ),
         almost_complete=sum(
             stats.status == "almost_complete" for stats in active_stats
         ),
@@ -527,9 +536,11 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
                     family=slot.family,
                     is_vocal=slot.is_vocal,
                     is_required=slot.is_required,
+                    admin_notes=slot.admin_notes,
                     position=slot.position,
                     assignment=(
                         WorkspaceAssignmentRead(
+                            id=assignment.id,
                             musician_id=assigned_musician.id,
                             musician_name=assigned_musician.full_name,
                             is_locked=assignment.is_locked,
@@ -547,9 +558,11 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
                 title=song.title,
                 position=song.position,
                 status=stats.status,
+                missing_voice=any(slot.is_vocal for slot in stats.missing_slots),
                 is_admin_validated=song.is_admin_validated,
                 tonality=song.tonality,
                 public_notes=song.public_notes,
+                admin_notes=song.admin_notes,
                 missing_required_slots=len(stats.missing_slots),
                 required_slots=stats.required_slots,
                 covered_required_slots=stats.covered_required_slots,

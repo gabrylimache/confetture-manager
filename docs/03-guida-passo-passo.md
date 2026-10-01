@@ -200,9 +200,9 @@ Undo resta responsabilità del servizio applicativo (passo 3); il modulo puro no
 
 *Chiedi (una fetta per volta):*
 1. **Completato:** `GET /api/confetture/{id}/workspace` restituisce stato dei brani e slot, assegnazioni/candidature, carichi e rapporti, medie e distribuzioni per famiglia, criticità, slot da decidere e proposte extra ricalcolate; test numerici per gli indicatori (PRD §14, `01` §6–§7).
-2. "Pagina Workspace: intestazione con azioni, blocco analytics, elenco musicisti richiudibile, scaletta con brani espandibili (shadcn `Accordion`/`Collapsible`, `Badge`, `Table`) e i colori/icone di §13.3."
-3. "Filtri di §13.4."
-4. "Assegnazione con **click** sui chip candidato, blocco/sblocco, nascondi/mostra, note, tonalità, obbligatorio/facoltativo, aggiunta slot (DOM-10)."
+2. **Completato:** pagina Workspace con intestazione e azioni disponibili, analytics, elenco musicisti richiudibile chiuso di default, scaletta espandibile e colori/icone del PRD §13.3. Pubblicazione, PDF ed export JSON restano disabilitati fino alle rispettive API.
+3. **Completato:** filtri di §13.4 per stato dei brani, carico dei musicisti, famiglia e musicista.
+4. **Implementato:** assegnazione con **click** sui chip candidato, blocco/sblocco, nascondi/mostra, note e tonalità, obbligatorio/facoltativo e aggiunta slot (DOM-10). Test backend, build e lint passano; resta lo smoke test manuale dei flussi con sessione autenticata.
 5. "Drag-and-drop con `@dnd-kit`: candidato→slot, scambio, riordino brani (UI-1…UI-4). Validazione lato server; operazione non valida = annullata + toast."
 6. "Pannello laterale candidati (shadcn `Sheet`) e proposte extra con nota (EXT-1…EXT-6)."
 7. "Undo dal frontend, avviso post-rilancio (UI-6, UI-7), 'Blocca tutte le assegnazioni dei brani completi' (UI-5)."

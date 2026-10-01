@@ -1,0 +1,1837 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  CircleDashed,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileDown,
+  LockKeyhole,
+  Music2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  UnlockKeyhole,
+  Sparkles,
+  UsersRound,
+} from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { type FormEvent, useState } from 'react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { ApiError, apiFetch } from '@/lib/api'
+import type { components } from '@/lib/api-types'
+
+type Workspace = components['schemas']['WorkspaceRead']
+type WorkspaceSong = components['schemas']['WorkspaceSongRead']
+type WorkspaceSlot = components['schemas']['WorkspaceSlotRead']
+type WorkspaceMusician = components['schemas']['WorkspaceMusicianRead']
+type WorkspaceSongUpdate = components['schemas']['WorkspaceSongUpdate']
+type WorkspaceSlotUpdate = components['schemas']['WorkspaceSlotUpdate']
+type WorkspaceSlotCreate = components['schemas']['WorkspaceSlotCreate']
+type WorkspaceAssignmentCreate =
+  components['schemas']['WorkspaceAssignmentCreate']
+type WorkspaceEdit =
+  | {
+      kind: 'assignment'
+      payload: WorkspaceAssignmentCreate
+    }
+  | { kind: 'lock'; assignmentId: number; locked: boolean }
+  | { kind: 'song'; songId: number; payload: WorkspaceSongUpdate }
+  | { kind: 'slot'; slotId: number; payload: WorkspaceSlotUpdate }
+  | {
+      kind: 'add-slot'
+      songId: number
+      payload: WorkspaceSlotCreate
+    }
+type SongFilter =
+  | 'all'
+  | 'incomplete'
+  | 'almost_complete'
+  | 'slots_to_decide'
+  | 'hidden'
+type MusicianFilter =
+  | 'all'
+  | 'without_assignments'
+  | 'few_songs'
+  | 'above_threshold'
+
+const workspaceKey = (confetturaId: number) => [
+  'confettura-workspace',
+  confetturaId,
+]
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof ApiError
+    ? error.message
+    : 'Non è stato possibile completare la richiesta.'
+}
+
+function formatDate(date: string): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString('it-IT', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+function SongStatusBadge({ song }: { song: WorkspaceSong }) {
+  switch (song.status) {
+    case 'complete':
+      return (
+        <Badge className="border-green-200 bg-green-100 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-100">
+          <CheckCircle2 aria-hidden="true" />
+          Completo
+        </Badge>
+      )
+    case 'almost_complete':
+      return (
+        <Badge className="border-amber-200 bg-amber-100 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <AlertTriangle aria-hidden="true" />
+          Quasi completo
+        </Badge>
+      )
+    case 'hidden':
+      return (
+        <Badge className="border-border bg-muted text-muted-foreground">
+          <EyeOff aria-hidden="true" />
+          Nascosto
+        </Badge>
+      )
+    case 'incomplete':
+      return (
+        <Badge variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          Incompleto
+        </Badge>
+      )
+  }
+}
+
+function SongCard({
+  song,
+  workspace,
+  isPending,
+  onAssign,
+  onLock,
+  onEditSong,
+  onEditSlot,
+  onToggleRequired,
+  onAddSlot,
+  onToggleHidden,
+}: {
+  song: WorkspaceSong
+  workspace: Workspace
+  isPending: boolean
+  onAssign: (
+    song: WorkspaceSong,
+    slot: WorkspaceSlot,
+    candidate: WorkspaceSlot['candidates'][number],
+  ) => void
+  onLock: (assignmentId: number, locked: boolean) => void
+  onEditSong: (song: WorkspaceSong) => void
+  onEditSlot: (slot: WorkspaceSlot) => void
+  onToggleRequired: (slot: WorkspaceSlot, required: boolean) => void
+  onAddSlot: (song: WorkspaceSong) => void
+  onToggleHidden: (song: WorkspaceSong) => void
+}) {
+  const decisionsBySlot = new Map(
+    workspace.slots_to_decide.map((decision) => [
+      decision.slot_id,
+      decision,
+    ]),
+  )
+
+  return (
+    <AccordionItem
+      className={`rounded-xl border px-4 shadow-sm ${
+        song.status === 'complete'
+          ? 'border-green-200 bg-green-50/50 dark:border-green-950 dark:bg-green-950/20'
+          : song.status === 'almost_complete'
+            ? 'border-amber-200 bg-amber-50/50 dark:border-amber-950 dark:bg-amber-950/20'
+            : song.status === 'hidden'
+              ? 'border-border bg-muted/50'
+              : 'border-red-200 bg-red-50/40 dark:border-red-950 dark:bg-red-950/20'
+      }`}
+      value={String(song.id)}
+    >
+      <div className="flex items-center gap-2">
+        <AccordionTrigger className="min-w-0 flex-1 gap-4 py-4 hover:no-underline">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 text-left sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-background/80 text-sm font-semibold text-muted-foreground">
+                {song.position}
+              </span>
+              <span className="truncate font-semibold">{song.title}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+              <SongStatusBadge song={song} />
+              {song.missing_voice && song.status !== 'hidden' && (
+                <Badge className="border-amber-200 bg-amber-100 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                  <AlertTriangle aria-hidden="true" />
+                  Voce mancante
+                </Badge>
+              )}
+              {song.is_admin_validated && (
+                <Badge className="border-green-200 bg-green-100 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-100">
+                  <CheckCircle2 aria-hidden="true" />
+                  Validato
+                </Badge>
+              )}
+              <Badge variant="outline">
+                {song.covered_required_slots}/{song.required_slots} obbligatori
+              </Badge>
+            </div>
+          </div>
+        </AccordionTrigger>
+        <Button
+          aria-label={song.status === 'hidden' ? `Mostra ${song.title}` : `Nascondi ${song.title}`}
+          disabled={isPending}
+          onClick={() => onToggleHidden(song)}
+          size="icon-sm"
+          title={song.status === 'hidden' ? 'Mostra brano' : 'Nascondi brano'}
+          variant="outline"
+        >
+          {song.status === 'hidden' ? (
+            <Eye aria-hidden="true" />
+          ) : (
+            <EyeOff aria-hidden="true" />
+          )}
+        </Button>
+      </div>
+
+      <AccordionContent className="pb-4">
+        <div className="space-y-4 border-t border-border/70 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              {song.tonality && <span>Tonalità: {song.tonality}</span>}
+              {song.public_notes && <span>{song.public_notes}</span>}
+              {song.admin_notes && (
+                <span className="italic">Nota admin: {song.admin_notes}</span>
+              )}
+            </div>
+            <Button
+              disabled={isPending}
+              onClick={() => onEditSong(song)}
+              size="sm"
+              variant="outline"
+            >
+              <Pencil aria-hidden="true" />
+              Note e tonalità
+            </Button>
+          </div>
+
+          {song.slots.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Questo brano non ha slot strumentali.
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Slot</TableHead>
+                  <TableHead>Assegnazione</TableHead>
+                  <TableHead>Candidati · clicca per assegnare</TableHead>
+                  <TableHead>Proposte extra</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {song.slots.map((slot) => {
+                  const decision = decisionsBySlot.get(slot.id)
+                  return (
+                    <TableRow key={slot.id}>
+                      <TableCell className="min-w-36">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">{slot.display_name}</span>
+                          <Button
+                            disabled={isPending}
+                            onClick={() =>
+                              void onToggleRequired(slot, !slot.is_required)
+                            }
+                            size="xs"
+                            variant={slot.is_required ? 'outline' : 'secondary'}
+                          >
+                            {slot.is_required ? 'Obbligatorio' : 'Facoltativo'}
+                          </Button>
+                          {decision && (
+                            <Badge className="border-orange-200 bg-orange-100 text-orange-950 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-100">
+                              <AlertTriangle aria-hidden="true" />
+                              {decision.kind === 'TIE'
+                                ? 'Pareggio'
+                                : 'Doppio ruolo'}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {slot.family}
+                          {slot.is_vocal ? ' · voce' : ''}
+                        </p>
+                        {slot.admin_notes && (
+                          <p className="mt-1 text-xs italic text-muted-foreground">
+                            {slot.admin_notes}
+                          </p>
+                        )}
+                        <Button
+                          className="mt-2"
+                          disabled={isPending}
+                          onClick={() => onEditSlot(slot)}
+                          size="xs"
+                          variant="ghost"
+                        >
+                          <Pencil aria-hidden="true" />
+                          Modifica slot
+                        </Button>
+                      </TableCell>
+                      <TableCell className="min-w-40">
+                        {slot.assignment ? (
+                          <div className="flex flex-col items-start gap-2">
+                            <span className="flex items-center gap-2">
+                              {slot.assignment.is_locked ? (
+                                <LockKeyhole
+                                  aria-label="Assegnazione bloccata"
+                                  className="size-4 text-blue-700 dark:text-blue-300"
+                                />
+                              ) : (
+                                <Music2
+                                  aria-hidden="true"
+                                  className="size-4 text-muted-foreground"
+                                />
+                              )}
+                              <span>{slot.assignment.musician_name}</span>
+                              {slot.assignment.is_locked && (
+                                <Badge className="border-blue-200 bg-blue-100 text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">
+                                  Bloccata
+                                </Badge>
+                              )}
+                            </span>
+                            <Button
+                              disabled={isPending}
+                              onClick={() =>
+                                onLock(
+                                  slot.assignment!.id,
+                                  !slot.assignment!.is_locked,
+                                )
+                              }
+                              size="xs"
+                              variant="outline"
+                            >
+                              {slot.assignment.is_locked ? (
+                                <UnlockKeyhole aria-hidden="true" />
+                              ) : (
+                                <LockKeyhole aria-hidden="true" />
+                              )}
+                              {slot.assignment.is_locked ? 'Sblocca' : 'Blocca'}
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">
+                            Da assegnare
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="min-w-44 whitespace-normal">
+                        {slot.candidates.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {slot.candidates.map((candidate) => (
+                              candidate.musician_id ===
+                              slot.assignment?.musician_id ? (
+                                <Badge
+                                  className="border-green-200 bg-green-100 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-100"
+                                  key={candidate.musician_id}
+                                >
+                                  <CheckCircle2 aria-hidden="true" />
+                                  {candidate.musician_name} · assegnato
+                                </Badge>
+                              ) : (
+                                <Button
+                                  disabled={isPending || Boolean(slot.assignment?.is_locked)}
+                                  key={candidate.musician_id}
+                                  onClick={() => onAssign(song, slot, candidate)}
+                                  size="xs"
+                                  title={
+                                    slot.assignment?.is_locked
+                                      ? 'Sblocca lo slot prima di modificare l’assegnazione'
+                                      : `Assegna ${candidate.musician_name}`
+                                  }
+                                  variant="secondary"
+                                >
+                                  {candidate.musician_name}
+                                </Button>
+                              )
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">Nessuna</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="min-w-52 whitespace-normal">
+                        {slot.extra_suggestions.length > 0 ? (
+                          <div className="space-y-2">
+                            {slot.extra_suggestions.map((group, index) => (
+                              <div
+                                className="flex flex-wrap items-center gap-1.5"
+                                key={`${group.reliability_band}-${group.load_delta}-${index}`}
+                              >
+                                <Badge
+                                  className="font-normal"
+                                  variant="outline"
+                                >
+                                  Fascia {group.reliability_band}
+                                </Badge>
+                                {group.candidates.map((candidate) => (
+                                  <Badge
+                                    className={
+                                      candidate.warning
+                                        ? 'border-amber-200 bg-amber-100 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100'
+                                        : 'font-normal'
+                                    }
+                                    key={candidate.musician_id}
+                                    variant={
+                                      candidate.warning ? 'outline' : 'secondary'
+                                    }
+                                  >
+                                    {candidate.warning && (
+                                      <AlertTriangle aria-label="Carico elevato" />
+                                    )}
+                                    {candidate.musician_name}
+                                  </Badge>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          )}
+          <Button
+            disabled={isPending}
+            onClick={() => onAddSlot(song)}
+            size="sm"
+            variant="outline"
+          >
+            <Plus aria-hidden="true" />
+            Aggiungi slot
+          </Button>
+        </div>
+      </AccordionContent>
+    </AccordionItem>
+  )
+}
+
+function MusicianStatus({ musician }: { musician: WorkspaceMusician }) {
+  if (musician.is_critical) {
+    return (
+      <Badge variant="destructive">
+        <AlertCircle aria-hidden="true" />
+        {musician.critical_kind === 'NO_SONGS'
+          ? 'Senza brani'
+          : 'Sotto la soglia'}
+      </Badge>
+    )
+  }
+  if (musician.is_high_load) {
+    return (
+      <Badge className="border-amber-200 bg-amber-100 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        <AlertTriangle aria-hidden="true" />
+        Carico elevato
+      </Badge>
+    )
+  }
+  if (musician.is_below_family_average) {
+    return (
+      <Badge variant="secondary">
+        <CircleDashed aria-hidden="true" />
+        Sotto la media famiglia
+      </Badge>
+    )
+  }
+  return <span className="text-sm text-muted-foreground">Regolare</span>
+}
+
+function SongEditorDialog({
+  song,
+  pending,
+  onOpenChange,
+  onSave,
+}: {
+  song: WorkspaceSong | null
+  pending: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (songId: number, values: WorkspaceSongUpdate) => void
+}) {
+  const [tonality, setTonality] = useState(song?.tonality ?? '')
+  const [publicNotes, setPublicNotes] = useState(song?.public_notes ?? '')
+  const [adminNotes, setAdminNotes] = useState(song?.admin_notes ?? '')
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!song) return
+    onSave(song.id, {
+      tonality: tonality.trim() || null,
+      public_notes: publicNotes,
+      admin_notes: adminNotes,
+    })
+  }
+
+  return (
+    <Dialog onOpenChange={onOpenChange} open={song !== null}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Note e tonalità</DialogTitle>
+          <DialogDescription>{song?.title}</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={submit}>
+          <div className="space-y-2">
+            <Label htmlFor="workspace-song-tonality">Tonalità</Label>
+            <Input
+              id="workspace-song-tonality"
+              maxLength={50}
+              onChange={(event) => setTonality(event.target.value)}
+              value={tonality}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="workspace-song-public-notes">Note pubbliche</Label>
+            <textarea
+              className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              id="workspace-song-public-notes"
+              maxLength={10000}
+              onChange={(event) => setPublicNotes(event.target.value)}
+              value={publicNotes}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="workspace-song-admin-notes">
+              Note amministrative
+            </Label>
+            <textarea
+              className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              id="workspace-song-admin-notes"
+              maxLength={10000}
+              onChange={(event) => setAdminNotes(event.target.value)}
+              value={adminNotes}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              disabled={pending}
+              onClick={() => onOpenChange(false)}
+              type="button"
+              variant="outline"
+            >
+              Annulla
+            </Button>
+            <Button disabled={pending || song === null} type="submit">
+              Salva
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SlotEditorDialog({
+  slot,
+  pending,
+  onOpenChange,
+  onSave,
+}: {
+  slot: WorkspaceSlot | null
+  pending: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (slotId: number, values: WorkspaceSlotUpdate) => void
+}) {
+  const [displayName, setDisplayName] = useState(slot?.display_name ?? '')
+  const [adminNotes, setAdminNotes] = useState(slot?.admin_notes ?? '')
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!slot) return
+    onSave(slot.id, {
+      display_name: displayName,
+      admin_notes: adminNotes,
+    })
+  }
+
+  return (
+    <Dialog onOpenChange={onOpenChange} open={slot !== null}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Modifica slot</DialogTitle>
+          <DialogDescription>
+            Nome e nota amministrativa non modificano le candidature importate.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={submit}>
+          <div className="space-y-2">
+            <Label htmlFor="workspace-slot-name">Nome slot</Label>
+            <Input
+              id="workspace-slot-name"
+              maxLength={500}
+              onChange={(event) => setDisplayName(event.target.value)}
+              required
+              value={displayName}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="workspace-slot-admin-notes">
+              Note amministrative
+            </Label>
+            <textarea
+              className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              id="workspace-slot-admin-notes"
+              maxLength={10000}
+              onChange={(event) => setAdminNotes(event.target.value)}
+              value={adminNotes}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              disabled={pending}
+              onClick={() => onOpenChange(false)}
+              type="button"
+              variant="outline"
+            >
+              Annulla
+            </Button>
+            <Button disabled={pending || slot === null} type="submit">
+              Salva
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AddSlotDialog({
+  song,
+  pending,
+  onOpenChange,
+  onSave,
+}: {
+  song: WorkspaceSong | null
+  pending: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (songId: number, values: WorkspaceSlotCreate) => void
+}) {
+  const [displayName, setDisplayName] = useState('')
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!song) return
+    onSave(song.id, { display_name: displayName })
+    setDisplayName('')
+  }
+
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) setDisplayName('')
+        onOpenChange(open)
+      }}
+      open={song !== null}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Aggiungi slot</DialogTitle>
+          <DialogDescription>
+            {song?.title}. Famiglia, voce e obbligatorietà iniziali vengono
+            proposte dal nome e si possono correggere nella schermata Famiglie.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={submit}>
+          <div className="space-y-2">
+            <Label htmlFor="workspace-new-slot-name">Nome slot</Label>
+            <Input
+              autoFocus
+              id="workspace-new-slot-name"
+              maxLength={500}
+              onChange={(event) => setDisplayName(event.target.value)}
+              required
+              value={displayName}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              disabled={pending}
+              onClick={() => onOpenChange(false)}
+              type="button"
+              variant="outline"
+            >
+              Annulla
+            </Button>
+            <Button disabled={pending || song === null} type="submit">
+              Aggiungi
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function WorkspaceFilters({
+  songFilter,
+  musicianFilter,
+  familyFilter,
+  musicianIdFilter,
+  families,
+  musicians,
+  hasPersonalThresholds,
+  onSongFilterChange,
+  onMusicianFilterChange,
+  onFamilyFilterChange,
+  onMusicianIdFilterChange,
+  onClear,
+}: {
+  songFilter: SongFilter
+  musicianFilter: MusicianFilter
+  familyFilter: string
+  musicianIdFilter: string
+  families: string[]
+  musicians: WorkspaceMusician[]
+  hasPersonalThresholds: boolean
+  onSongFilterChange: (filter: SongFilter) => void
+  onMusicianFilterChange: (filter: MusicianFilter) => void
+  onFamilyFilterChange: (family: string) => void
+  onMusicianIdFilterChange: (musicianId: string) => void
+  onClear: () => void
+}) {
+  const songFilters: { value: SongFilter; label: string }[] = [
+    { value: 'all', label: 'Tutti i brani' },
+    { value: 'incomplete', label: 'Incompleti' },
+    { value: 'almost_complete', label: 'Quasi completi' },
+    { value: 'slots_to_decide', label: 'Slot da decidere' },
+    { value: 'hidden', label: 'Nascosti' },
+  ]
+  const musicianFilters: { value: MusicianFilter; label: string }[] = [
+    { value: 'all', label: 'Tutti i musicisti' },
+    { value: 'without_assignments', label: 'Senza assegnazioni' },
+    { value: 'few_songs', label: '1–2 brani' },
+    ...(hasPersonalThresholds
+      ? [{ value: 'above_threshold' as const, label: 'Sopra soglia' }]
+      : []),
+  ]
+
+  return (
+    <Card className="shadow-none">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Filtri</CardTitle>
+        <CardDescription>
+          Restringi la scaletta e l’elenco dei musicisti senza modificare i dati.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Brani</legend>
+          <div className="flex flex-wrap gap-2">
+            {songFilters.map((filter) => (
+              <Button
+                aria-pressed={songFilter === filter.value}
+                key={filter.value}
+                onClick={() => onSongFilterChange(filter.value)}
+                size="sm"
+                variant={songFilter === filter.value ? 'default' : 'outline'}
+              >
+                {filter.label}
+              </Button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Musicisti</legend>
+          <div className="flex flex-wrap gap-2">
+            {musicianFilters.map((filter) => (
+              <Button
+                aria-pressed={musicianFilter === filter.value}
+                key={filter.value}
+                onClick={() => onMusicianFilterChange(filter.value)}
+                size="sm"
+                variant={
+                  musicianFilter === filter.value ? 'default' : 'outline'
+                }
+              >
+                {filter.label}
+              </Button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid min-w-52 flex-1 gap-1.5 text-sm">
+            Famiglia strumentale
+            <select
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              onChange={(event) => onFamilyFilterChange(event.target.value)}
+              value={familyFilter}
+            >
+              <option value="">Tutte le famiglie</option>
+              {families.map((family) => (
+                <option key={family} value={family}>
+                  {family}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid min-w-52 flex-1 gap-1.5 text-sm">
+            Musicista
+            <select
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              onChange={(event) =>
+                onMusicianIdFilterChange(event.target.value)
+              }
+              value={musicianIdFilter}
+            >
+              <option value="">Tutti i musicisti</option>
+              {musicians.map((musician) => (
+                <option key={musician.id} value={musician.id}>
+                  {musician.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {(songFilter !== 'all' ||
+            musicianFilter !== 'all' ||
+            familyFilter !== '' ||
+            musicianIdFilter !== '') && (
+            <Button onClick={onClear} size="sm" variant="ghost">
+              Azzera filtri
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Analytics({ workspace }: { workspace: Workspace }) {
+  const { song_summary: songs, musician_summary: musicians } = workspace
+  const cards: {
+    label: string
+    value: number | string
+    tone?: 'green' | 'amber' | 'red'
+  }[] = [
+    { label: 'Brani', value: songs.total },
+    {
+      label: 'Completi',
+      value: `${songs.complete} (${songs.complete_percentage.toFixed(0)}%)`,
+      tone: 'green',
+    },
+    { label: 'Quasi completi', value: songs.almost_complete, tone: 'amber' },
+    { label: 'Con 1 slot mancante', value: songs.missing_one },
+    { label: 'Con 2 slot mancanti', value: songs.missing_two },
+    { label: 'Senza voce', value: songs.without_voice, tone: 'amber' },
+    { label: 'Incompleti', value: songs.incomplete, tone: 'red' },
+    { label: 'Nascosti', value: songs.hidden },
+    { label: 'Con snapshot', value: songs.published_snapshots },
+    { label: 'Musicisti', value: musicians.total },
+    { label: 'Con assegnazioni', value: musicians.with_assignments },
+    { label: 'Senza brani', value: musicians.without_assignments, tone: 'red' },
+    { label: 'Un solo brano', value: musicians.with_one_song },
+    { label: 'Critici', value: musicians.critical, tone: 'red' },
+    {
+      label: 'Sotto la media famiglia',
+      value: musicians.below_family_average,
+    },
+    {
+      label: 'Carico elevato',
+      value: musicians.high_load,
+      tone: 'amber',
+    },
+  ]
+
+  return (
+    <section aria-labelledby="analytics-title" className="space-y-4">
+      <div>
+        <p className="text-sm font-medium text-muted-foreground">PANORAMICA</p>
+        <h2 className="mt-1 text-xl font-semibold tracking-tight" id="analytics-title">
+          Analytics
+        </h2>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+        {cards.map(({ label, value, tone }) => (
+          <Card className="shadow-none" key={label}>
+            <CardContent className="flex items-center justify-between gap-3 p-4">
+              <span className="text-sm text-muted-foreground">{label}</span>
+              <span
+                className={`text-2xl font-semibold tabular-nums ${
+                  tone === 'red'
+                    ? 'text-red-700 dark:text-red-300'
+                    : tone === 'amber'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : tone === 'green'
+                        ? 'text-green-700 dark:text-green-300'
+                        : ''
+                }`}
+              >
+                {value}
+              </span>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <Card className="shadow-none">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Distribuzione per famiglia</CardTitle>
+          <CardDescription>
+            Carico medio e numero di musicisti per fascia di carico.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {workspace.family_analytics.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nessuna candidatura strumentale disponibile.
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Famiglia</TableHead>
+                  <TableHead>Musicisti</TableHead>
+                  <TableHead>Carico medio</TableHead>
+                  <TableHead>Distribuzione carico</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {workspace.family_analytics.map((family) => (
+                  <TableRow key={family.family}>
+                    <TableCell className="font-medium">{family.family}</TableCell>
+                    <TableCell>{family.musician_count}</TableCell>
+                    <TableCell>{family.average_load.toFixed(1)}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(family.load_distribution).map(
+                          ([load, count]) => (
+                            <Badge key={load} variant="secondary">
+                              {load} brani: {count}
+                            </Badge>
+                          ),
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </section>
+  )
+}
+
+function Musicians({ musicians }: { musicians: WorkspaceMusician[] }) {
+  return (
+    <Collapsible>
+      <Card className="shadow-none">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <UsersRound aria-hidden="true" className="size-5" />
+                Musicisti
+                <Badge variant="secondary">{musicians.length}</Badge>
+              </CardTitle>
+              <CardDescription className="mt-1">
+                Carichi, candidature e indicatori per musicista.
+              </CardDescription>
+            </div>
+            <CollapsibleTrigger asChild>
+              <Button variant="outline">
+                Mostra / nascondi
+              </Button>
+            </CollapsibleTrigger>
+          </div>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent className="border-t pt-4">
+            {musicians.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nessun musicista importato.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Musicista</TableHead>
+                    <TableHead>Carico</TableHead>
+                    <TableHead>Candidature</TableHead>
+                    <TableHead>Assegnati / candidature</TableHead>
+                    <TableHead>Famiglia principale</TableHead>
+                    <TableHead>Indicatore</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {musicians.map((musician) => (
+                    <TableRow key={musician.id}>
+                      <TableCell>
+                        <span className="font-medium">{musician.full_name}</span>
+                        {musician.is_organizer && (
+                          <Badge className="ml-2" variant="outline">
+                            Organizzatore
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {musician.load}
+                        {musician.suggested_song_limit !== null &&
+                          ` / ${musician.suggested_song_limit}`}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {musician.applications}
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {musician.load} / {musician.applications} (
+                        {(musician.fill * 100).toFixed(0)}%)
+                      </TableCell>
+                      <TableCell>
+                        {musician.main_family ?? '—'}
+                      </TableCell>
+                      <TableCell>
+                        <MusicianStatus musician={musician} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
+  )
+}
+
+export function ConfetturaWorkspacePage() {
+  const { id } = useParams()
+  const confetturaId = Number(id)
+  const validId = Number.isInteger(confetturaId) && confetturaId > 0
+  const queryClient = useQueryClient()
+  const [songFilter, setSongFilter] = useState<SongFilter>('all')
+  const [musicianFilter, setMusicianFilter] = useState<MusicianFilter>('all')
+  const [familyFilter, setFamilyFilter] = useState('')
+  const [musicianIdFilter, setMusicianIdFilter] = useState('')
+  const [editingSong, setEditingSong] = useState<WorkspaceSong | null>(null)
+  const [editingSlot, setEditingSlot] = useState<WorkspaceSlot | null>(null)
+  const [addingSlotToSong, setAddingSlotToSong] =
+    useState<WorkspaceSong | null>(null)
+  const [songToToggleHidden, setSongToToggleHidden] =
+    useState<WorkspaceSong | null>(null)
+  const [doubleRoleAssignment, setDoubleRoleAssignment] = useState<{
+    songTitle: string
+    slot: WorkspaceSlot
+    musician: WorkspaceSlot['candidates'][number]
+  } | null>(null)
+  const workspace = useQuery({
+    queryKey: workspaceKey(confetturaId),
+    enabled: validId,
+    queryFn: async () => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/workspace`,
+      )
+      return (await response.json()) as Workspace
+    },
+  })
+
+  const runAlgorithm = useMutation({
+    mutationFn: async () => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/algorithm/run`,
+        { method: 'POST' },
+      )
+      return (await response.json()) as components['schemas']['AlgorithmRunRead']
+    },
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKey(confetturaId),
+      })
+      toast.success(
+        result.changed_count === 0
+          ? 'Algoritmo completato: nessuna assegnazione modificata.'
+          : `Algoritmo completato: ${result.changed_count} assegnazioni modificate.`,
+      )
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const undo = useMutation({
+    mutationFn: async () => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/undo`,
+        { method: 'POST' },
+      )
+      return (await response.json()) as components['schemas']['AlgorithmUndoRead']
+    },
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKey(confetturaId),
+      })
+      toast.success(
+        result.restored
+          ? 'Ultima operazione annullata.'
+          : 'Non ci sono operazioni da annullare.',
+      )
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const editWorkspace = useMutation({
+    mutationFn: async (edit: WorkspaceEdit) => {
+      let input: RequestInfo | URL
+      let init: RequestInit
+      switch (edit.kind) {
+        case 'assignment':
+          input = '/api/assignments'
+          init = {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(edit.payload),
+          }
+          break
+        case 'lock':
+          input = `/api/assignments/${edit.assignmentId}/${edit.locked ? 'lock' : 'unlock'}`
+          init = { method: 'POST' }
+          break
+        case 'song':
+          input = `/api/songs/${edit.songId}`
+          init = {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(edit.payload),
+          }
+          break
+        case 'slot':
+          input = `/api/slots/${edit.slotId}`
+          init = {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(edit.payload),
+          }
+          break
+        case 'add-slot':
+          input = `/api/songs/${edit.songId}/slots`
+          init = {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(edit.payload),
+          }
+          break
+      }
+      await apiFetch(input, init)
+      return edit
+    },
+    onSuccess: async (edit) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: workspaceKey(confetturaId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ['confettura-families', confetturaId],
+        }),
+      ])
+      if (edit.kind === 'assignment') {
+        toast.success('Assegnazione aggiornata.')
+        setDoubleRoleAssignment(null)
+      } else if (edit.kind === 'lock') {
+        toast.success(
+          edit.locked ? 'Assegnazione bloccata.' : 'Assegnazione sbloccata.',
+        )
+      } else if (edit.kind === 'song') {
+        toast.success('Dati del brano aggiornati.')
+        setEditingSong(null)
+        setSongToToggleHidden(null)
+      } else if (edit.kind === 'slot') {
+        toast.success('Slot aggiornato.')
+        setEditingSlot(null)
+      } else {
+        toast.success('Slot aggiunto.')
+        setAddingSlotToSong(null)
+      }
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  if (!validId) {
+    return (
+      <WorkspaceMessage
+        title="Confettura non valida"
+        description="L’indirizzo non contiene un identificativo valido."
+        backToHome
+      />
+    )
+  }
+
+  if (workspace.isPending) {
+    return (
+      <WorkspaceMessage
+        title="Caricamento workspace…"
+        description="Stiamo recuperando scaletta e indicatori."
+      />
+    )
+  }
+
+  if (workspace.error || !workspace.data) {
+    return (
+      <WorkspaceMessage
+        title="Workspace non disponibile"
+        description={
+          workspace.error
+            ? getErrorMessage(workspace.error)
+            : 'Non è stato possibile caricare i dati della Confettura.'
+        }
+        backToHome
+        onRetry={() => void workspace.refetch()}
+      />
+    )
+  }
+
+  const data = workspace.data
+  const busy =
+    runAlgorithm.isPending || undo.isPending || editWorkspace.isPending
+  const selectedMusicianId = musicianIdFilter
+    ? Number(musicianIdFilter)
+    : null
+  const decisionsBySlot = new Set(
+    data.slots_to_decide.map((decision) => decision.slot_id),
+  )
+  const families = [
+    ...new Set(data.songs.flatMap((song) => song.slots.map((slot) => slot.family))),
+  ].sort((left, right) => left.localeCompare(right, 'it'))
+  const filteredSongs = data.songs.filter((song) => {
+    if (
+      songFilter === 'incomplete' &&
+      song.status !== 'incomplete'
+    ) {
+      return false
+    }
+    if (
+      songFilter === 'almost_complete' &&
+      song.status !== 'almost_complete'
+    ) {
+      return false
+    }
+    if (
+      songFilter === 'slots_to_decide' &&
+      !song.slots.some((slot) => decisionsBySlot.has(slot.id))
+    ) {
+      return false
+    }
+    if (songFilter === 'hidden' && song.status !== 'hidden') return false
+    if (
+      familyFilter &&
+      !song.slots.some(
+        (slot) => slot.family.toLocaleLowerCase() === familyFilter.toLocaleLowerCase(),
+      )
+    ) {
+      return false
+    }
+    if (
+      selectedMusicianId !== null &&
+      !song.slots.some(
+        (slot) =>
+          slot.assignment?.musician_id === selectedMusicianId ||
+          slot.candidates.some(
+            (candidate) => candidate.musician_id === selectedMusicianId,
+          ),
+      )
+    ) {
+      return false
+    }
+    return true
+  })
+  const filteredMusicians = data.musicians.filter((musician) => {
+    if (musicianFilter === 'without_assignments' && musician.load !== 0) {
+      return false
+    }
+    if (
+      musicianFilter === 'few_songs' &&
+      (musician.load === 0 || musician.load >= 3)
+    ) {
+      return false
+    }
+    if (
+      musicianFilter === 'above_threshold' &&
+      (musician.suggested_song_limit === null || !musician.is_high_load)
+    ) {
+      return false
+    }
+    if (
+      familyFilter &&
+      !Object.keys(musician.family_applications).some(
+        (family) =>
+          family.toLocaleLowerCase() === familyFilter.toLocaleLowerCase(),
+      )
+    ) {
+      return false
+    }
+    if (
+      selectedMusicianId !== null &&
+      musician.id !== selectedMusicianId
+    ) {
+      return false
+    }
+    return true
+  })
+  const hasActiveFilters =
+    songFilter !== 'all' ||
+    musicianFilter !== 'all' ||
+    familyFilter !== '' ||
+    musicianIdFilter !== ''
+
+  function assignCandidate(
+    song: WorkspaceSong,
+    slot: WorkspaceSlot,
+    candidate: WorkspaceSlot['candidates'][number],
+    allowDoubleRole = false,
+  ) {
+    if (slot.assignment?.is_locked) {
+      toast.error('Sblocca l’assegnazione prima di modificarla.')
+      return
+    }
+    const hasNonVocalRole =
+      !slot.is_vocal &&
+      song.slots.some(
+        (otherSlot) =>
+          otherSlot.id !== slot.id &&
+          !otherSlot.is_vocal &&
+          otherSlot.assignment?.musician_id === candidate.musician_id,
+      )
+    if (hasNonVocalRole && !allowDoubleRole) {
+      setDoubleRoleAssignment({
+        songTitle: song.title,
+        slot,
+        musician: candidate,
+      })
+      return
+    }
+    editWorkspace.mutate({
+      kind: 'assignment',
+      payload: {
+        instrument_slot_id: slot.id,
+        musician_id: candidate.musician_id,
+        allow_double_role: allowDoubleRole,
+      },
+    })
+  }
+
+  return (
+    <main className="min-h-svh bg-muted/30">
+      <header className="border-b bg-background">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-4 sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button asChild variant="ghost">
+              <Link to="/">
+                <ArrowLeft aria-hidden="true" />
+                Tutte le Confetture
+              </Link>
+            </Button>
+            <Badge
+              className={
+                data.confettura.is_public_current
+                  ? 'border-green-200 bg-green-100 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-100'
+                  : ''
+              }
+              variant={data.confettura.is_public_current ? 'outline' : 'secondary'}
+            >
+              {data.confettura.is_public_current
+                ? 'Pubblica corrente'
+                : 'In preparazione'}
+            </Badge>
+          </div>
+
+          <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight">
+                {data.confettura.name}
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {formatDate(data.confettura.event_date)}
+                {data.confettura.form_url && (
+                  <>
+                    {' · '}
+                    <a
+                      className="inline-flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline"
+                      href={data.confettura.form_url}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      Apri il modulo
+                      <ExternalLink aria-hidden="true" className="size-3.5" />
+                    </a>
+                  </>
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={busy}
+                onClick={() => runAlgorithm.mutate()}
+              >
+                <Sparkles aria-hidden="true" />
+                {runAlgorithm.isPending ? 'Esecuzione…' : 'Esegui algoritmo'}
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => undo.mutate()}
+                variant="outline"
+              >
+                <RotateCcw aria-hidden="true" />
+                Annulla
+              </Button>
+              <Button
+                aria-label="Pubblicazione non ancora disponibile"
+                disabled
+                title="Pubblicazione non ancora disponibile"
+                variant="outline"
+              >
+                Pubblica
+              </Button>
+              <Button
+                aria-label="PDF non ancora disponibile"
+                disabled
+                title="PDF non ancora disponibile"
+                variant="outline"
+              >
+                <FileDown aria-hidden="true" />
+                PDF
+              </Button>
+              <Button
+                aria-label="Esporta JSON non ancora disponibile"
+                disabled
+                title="Esporta JSON non ancora disponibile"
+                variant="outline"
+              >
+                <Download aria-hidden="true" />
+                Esporta JSON
+              </Button>
+            </div>
+          </div>
+
+          <nav aria-label="Gestione Confettura" className="flex flex-wrap gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link to={`/confetture/${confetturaId}/structure`}>
+                Struttura brani
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to={`/confetture/${confetturaId}/families`}>
+                Famiglie
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to={`/confetture/${confetturaId}/csv`}>
+                Importazione CSV
+              </Link>
+            </Button>
+          </nav>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8">
+        {data.slots_to_decide.length > 0 && (
+          <Card className="border-orange-300 bg-orange-50/70 shadow-none dark:border-orange-950 dark:bg-orange-950/30">
+            <CardContent className="flex flex-wrap items-center gap-3 p-4">
+              <AlertTriangle
+                aria-hidden="true"
+                className="size-5 text-orange-700 dark:text-orange-300"
+              />
+              <p className="text-sm font-medium">
+                {data.slots_to_decide.length} slot da decidere per pareggio o
+                doppio ruolo.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        <Analytics workspace={data} />
+        <WorkspaceFilters
+          familyFilter={familyFilter}
+          families={families}
+          hasPersonalThresholds={data.musicians.some(
+            (musician) => musician.suggested_song_limit !== null,
+          )}
+          musicianFilter={musicianFilter}
+          musicianIdFilter={musicianIdFilter}
+          musicians={data.musicians}
+          onClear={() => {
+            setSongFilter('all')
+            setMusicianFilter('all')
+            setFamilyFilter('')
+            setMusicianIdFilter('')
+          }}
+          onFamilyFilterChange={setFamilyFilter}
+          onMusicianFilterChange={setMusicianFilter}
+          onMusicianIdFilterChange={setMusicianIdFilter}
+          onSongFilterChange={setSongFilter}
+          songFilter={songFilter}
+        />
+        <Musicians musicians={filteredMusicians} />
+
+        <section aria-labelledby="setlist-title" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">
+                SCALLETTA DI LAVORO
+              </p>
+              <h2
+                className="mt-1 text-xl font-semibold tracking-tight"
+                id="setlist-title"
+              >
+                Brani
+              </h2>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {hasActiveFilters
+                ? `${filteredSongs.length} di ${data.songs.length} brani`
+                : `${data.songs.length} brani`}{' '}
+              · seleziona un brano per vedere slot e candidature
+            </p>
+          </div>
+
+          {data.songs.length === 0 ? (
+            <Card className="border-dashed bg-background shadow-none">
+              <CardContent className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+                <Music2
+                  aria-hidden="true"
+                  className="size-8 text-muted-foreground"
+                />
+                <div>
+                  <h3 className="font-medium">La scaletta è vuota</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Aggiungi o importa i brani dalla struttura della Confettura.
+                  </p>
+                </div>
+                <Button asChild variant="outline">
+                  <Link to={`/confetture/${confetturaId}/structure`}>
+                    Apri struttura brani
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : filteredSongs.length === 0 ? (
+            <Card className="border-dashed bg-background shadow-none">
+              <CardContent className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+                <Music2
+                  aria-hidden="true"
+                  className="size-8 text-muted-foreground"
+                />
+                <div>
+                  <h3 className="font-medium">
+                    Nessun brano corrisponde ai filtri
+                  </h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Modifica i criteri o azzera i filtri per rivedere la scaletta.
+                  </p>
+                </div>
+                <Button
+                  onClick={() => {
+                    setSongFilter('all')
+                    setMusicianFilter('all')
+                    setFamilyFilter('')
+                    setMusicianIdFilter('')
+                  }}
+                  variant="outline"
+                >
+                  Azzera filtri
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <Accordion className="gap-3" type="multiple">
+              {filteredSongs.map((song) => (
+                <SongCard
+                  isPending={busy}
+                  key={song.id}
+                  onAddSlot={setAddingSlotToSong}
+                  onAssign={assignCandidate}
+                  onEditSlot={setEditingSlot}
+                  onEditSong={setEditingSong}
+                  onLock={(assignmentId, locked) =>
+                    editWorkspace.mutate({
+                      kind: 'lock',
+                      assignmentId,
+                      locked,
+                    })
+                  }
+                  onToggleHidden={setSongToToggleHidden}
+                  onToggleRequired={(slot, required) =>
+                    editWorkspace.mutate({
+                      kind: 'slot',
+                      slotId: slot.id,
+                      payload: { is_required: required },
+                    })
+                  }
+                  song={song}
+                  workspace={data}
+                />
+              ))}
+            </Accordion>
+          )}
+        </section>
+
+        <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t py-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <AlertCircle aria-hidden="true" className="size-3.5 text-red-700" />
+            Incompleto / musicista critico
+          </span>
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle
+              aria-hidden="true"
+              className="size-3.5 text-amber-700"
+            />
+            Voce mancante / avviso non bloccante
+          </span>
+          <span className="flex items-center gap-1.5">
+            <CheckCircle2
+              aria-hidden="true"
+              className="size-3.5 text-green-700"
+            />
+            Completo
+          </span>
+          <span className="flex items-center gap-1.5">
+            <EyeOff aria-hidden="true" className="size-3.5" />
+            Nascosto
+          </span>
+          <span className="flex items-center gap-1.5">
+            <LockKeyhole
+              aria-hidden="true"
+              className="size-3.5 text-blue-700"
+            />
+            Assegnazione bloccata
+          </span>
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle
+              aria-hidden="true"
+              className="size-3.5 text-orange-700"
+            />
+            Slot da decidere
+          </span>
+        </footer>
+      </div>
+
+      <SongEditorDialog
+        key={editingSong?.id ?? 'closed-song'}
+        onOpenChange={(open) => {
+          if (!open) setEditingSong(null)
+        }}
+        onSave={(songId, payload) =>
+          editWorkspace.mutate({ kind: 'song', songId, payload })
+        }
+        pending={editWorkspace.isPending}
+        song={editingSong}
+      />
+      <SlotEditorDialog
+        key={editingSlot?.id ?? 'closed-slot'}
+        onOpenChange={(open) => {
+          if (!open) setEditingSlot(null)
+        }}
+        onSave={(slotId, payload) =>
+          editWorkspace.mutate({ kind: 'slot', slotId, payload })
+        }
+        pending={editWorkspace.isPending}
+        slot={editingSlot}
+      />
+      <AddSlotDialog
+        key={addingSlotToSong?.id ?? 'closed-add-slot'}
+        onOpenChange={(open) => {
+          if (!open) setAddingSlotToSong(null)
+        }}
+        onSave={(songId, payload) =>
+          editWorkspace.mutate({ kind: 'add-slot', songId, payload })
+        }
+        pending={editWorkspace.isPending}
+        song={addingSlotToSong}
+      />
+
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open && !editWorkspace.isPending) setSongToToggleHidden(null)
+        }}
+        open={songToToggleHidden !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {songToToggleHidden?.status === 'hidden'
+                ? 'Mostrare di nuovo il brano?'
+                : 'Nascondere il brano?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {songToToggleHidden?.status === 'hidden'
+                ? `“${songToToggleHidden.title}” tornerà nella scaletta attiva con assegnazioni e candidature conservate.`
+                : `“${songToToggleHidden?.title}” non verrà elaborato dall’algoritmo né conteggiato nei carichi; candidature e assegnazioni restano conservate.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={editWorkspace.isPending}>
+              Annulla
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={editWorkspace.isPending || songToToggleHidden === null}
+              onClick={(event) => {
+                event.preventDefault()
+                if (songToToggleHidden) {
+                  editWorkspace.mutate({
+                    kind: 'song',
+                    songId: songToToggleHidden.id,
+                    payload: {
+                      tonality: songToToggleHidden.tonality,
+                      public_notes: songToToggleHidden.public_notes,
+                      admin_notes: songToToggleHidden.admin_notes,
+                      is_hidden: songToToggleHidden.status !== 'hidden',
+                    },
+                  })
+                }
+              }}
+            >
+              {songToToggleHidden?.status === 'hidden'
+                ? 'Mostra brano'
+                : 'Nascondi brano'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open && !editWorkspace.isPending) setDoubleRoleAssignment(null)
+        }}
+        open={doubleRoleAssignment !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confermare il doppio ruolo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {doubleRoleAssignment
+                ? `${doubleRoleAssignment.musician.musician_name} ha già uno slot non vocale nel brano “${doubleRoleAssignment.songTitle}”. Assegnare anche “${doubleRoleAssignment.slot.display_name}” forza un doppio ruolo non vocale (MUS-3).`
+                : 'Il musicista ha già un ruolo non vocale in questo brano.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={editWorkspace.isPending}>
+              Annulla
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={editWorkspace.isPending || doubleRoleAssignment === null}
+              onClick={(event) => {
+                event.preventDefault()
+                if (!doubleRoleAssignment) return
+                editWorkspace.mutate({
+                  kind: 'assignment',
+                  payload: {
+                    instrument_slot_id: doubleRoleAssignment.slot.id,
+                    musician_id: doubleRoleAssignment.musician.musician_id,
+                    allow_double_role: true,
+                  },
+                })
+              }}
+            >
+              Conferma assegnazione
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </main>
+  )
+}
+
+function WorkspaceMessage({
+  title,
+  description,
+  backToHome = false,
+  onRetry,
+}: {
+  title: string
+  description: string
+  backToHome?: boolean
+  onRetry?: () => void
+}) {
+  return (
+    <main className="grid min-h-svh place-items-center bg-muted/30 p-6">
+      <Card className="w-full max-w-lg">
+        <CardHeader>
+          <CardTitle>{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        {(backToHome || onRetry) && (
+          <CardContent className="flex flex-wrap gap-2">
+            {backToHome && (
+              <Button asChild variant="outline">
+                <Link to="/">
+                  <ArrowLeft aria-hidden="true" />
+                  Torna alle Confetture
+                </Link>
+              </Button>
+            )}
+            {onRetry && (
+              <Button onClick={onRetry} variant="outline">
+                Riprova
+              </Button>
+            )}
+          </CardContent>
+        )}
+      </Card>
+    </main>
+  )
+}
