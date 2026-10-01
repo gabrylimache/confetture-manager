@@ -64,7 +64,7 @@ class AlgorithmData:
     existing_assignments: tuple[AlgorithmAssignment, ...]
 
 
-def _load_algorithm_data(db: Session, confettura_id: int) -> AlgorithmData:
+def load_algorithm_data(db: Session, confettura_id: int) -> AlgorithmData:
     """Carica e adatta i dati di una Confettura al modulo puro (ALG-4, ALG-7)."""
     songs = list(
         db.scalars(
@@ -293,7 +293,7 @@ def run_algorithm_for_confettura(db: Session, confettura_id: int) -> AlgorithmRe
     if db.get(Confettura, confettura_id) is None:
         raise LookupError("Confettura non trovata.")
 
-    data = _load_algorithm_data(db, confettura_id)
+    data = load_algorithm_data(db, confettura_id)
     state_json = _assignment_snapshot(db, confettura_id)
     result = run_algorithm(data)
     _save_undo_state(db, confettura_id, state_json, "algorithm_run")
@@ -307,7 +307,7 @@ def resolve_ties_for_confettura(db: Session, confettura_id: int) -> AlgorithmRes
     if db.get(Confettura, confettura_id) is None:
         raise LookupError("Confettura non trovata.")
 
-    data = _load_algorithm_data(db, confettura_id)
+    data = load_algorithm_data(db, confettura_id)
     names = {
         musician_id: musician.full_name
         for musician_id, musician in data.musicians.items()

@@ -1,0 +1,157 @@
+"""Admin workspace and derived analytics schemas."""
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class WorkspaceConfetturaRead(BaseModel):
+    id: int
+    name: str
+    event_date: str
+    form_url: str | None
+    is_public_current: bool
+
+
+class WorkspaceAssignmentRead(BaseModel):
+    musician_id: int
+    musician_name: str
+    is_locked: bool
+
+
+class WorkspaceCandidateRead(BaseModel):
+    musician_id: int
+    musician_name: str
+
+
+class WorkspaceExtraCandidateRead(BaseModel):
+    musician_id: int
+    musician_name: str
+    reliability: float
+    reliability_band: int
+    load: int
+    family_average_load: float
+    load_delta: float
+    warning: bool
+
+
+class WorkspaceExtraGroupRead(BaseModel):
+    reliability_band: int
+    load_delta: float
+    candidates: list[WorkspaceExtraCandidateRead]
+
+
+class WorkspaceExtraSuggestionRead(BaseModel):
+    slot_id: int
+    groups: list[WorkspaceExtraGroupRead]
+
+
+class WorkspaceSlotRead(BaseModel):
+    id: int
+    display_name: str
+    family: str
+    is_vocal: bool
+    is_required: bool
+    position: int
+    assignment: WorkspaceAssignmentRead | None
+    candidates: list[WorkspaceCandidateRead]
+    extra_suggestions: list[WorkspaceExtraGroupRead]
+
+
+class WorkspaceSongRead(BaseModel):
+    id: int
+    title: str
+    position: int
+    status: Literal["complete", "almost_complete", "incomplete", "hidden"]
+    is_admin_validated: bool
+    tonality: str | None
+    public_notes: str
+    missing_required_slots: int
+    required_slots: int
+    covered_required_slots: int
+    slots: list[WorkspaceSlotRead]
+
+
+class WorkspaceCriticalOptionRead(BaseModel):
+    slot_id: int
+    slot_name: str
+    song_id: int
+    song_title: str
+    assigned_musician_id: int | None
+    assigned_musician_name: str | None
+    is_locked: bool
+
+
+class WorkspaceMusicianRead(BaseModel):
+    id: int
+    full_name: str
+    short_name: str | None
+    email: str | None
+    declared_instruments_raw: str
+    admin_notes: str
+    reliability: float
+    suggested_song_limit: int | None
+    is_organizer: bool
+    load: int
+    applications: int
+    fill: float
+    family_applications: dict[str, int]
+    family_loads: dict[str, int]
+    main_family: str | None
+    is_critical: bool
+    critical_kind: Literal["NO_SONGS", "BELOW_FLOOR"] | None
+    is_below_family_average: bool
+    is_high_load: bool
+
+
+class WorkspaceSongSummaryRead(BaseModel):
+    total: int
+    complete: int
+    almost_complete: int
+    missing_one: int
+    missing_two: int
+    without_voice: int
+    incomplete: int
+    hidden: int
+    published_snapshots: int
+
+
+class WorkspaceMusicianSummaryRead(BaseModel):
+    total: int
+    with_assignments: int
+    without_assignments: int
+    with_one_song: int
+    critical: int
+    below_family_average: int
+    high_load: int
+
+
+class WorkspaceFamilyAnalyticsRead(BaseModel):
+    family: str
+    average_load: float
+    musician_count: int
+    load_distribution: dict[int, int]
+
+
+class WorkspaceSlotDecisionRead(BaseModel):
+    slot_id: int
+    kind: Literal["TIE", "DOUBLE_ROLE"]
+    candidates: list[int]
+
+
+class WorkspaceCriticalRead(BaseModel):
+    musician_id: int
+    kind: Literal["NO_SONGS", "BELOW_FLOOR"]
+    options: list[WorkspaceCriticalOptionRead]
+
+
+class WorkspaceRead(BaseModel):
+    confettura: WorkspaceConfetturaRead
+    songs: list[WorkspaceSongRead]
+    musicians: list[WorkspaceMusicianRead]
+    song_summary: WorkspaceSongSummaryRead
+    musician_summary: WorkspaceMusicianSummaryRead
+    family_analytics: list[WorkspaceFamilyAnalyticsRead]
+    slots_to_decide: list[WorkspaceSlotDecisionRead]
+    critical: list[WorkspaceCriticalRead]
+    extra_suggestions: list[WorkspaceExtraSuggestionRead]

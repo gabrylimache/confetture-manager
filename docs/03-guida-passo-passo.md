@@ -199,7 +199,7 @@ Undo resta responsabilità del servizio applicativo (passo 3); il modulo puro no
 **Obiettivo:** la schermata principale del PRD §13.
 
 *Chiedi (una fetta per volta):*
-1. "`GET /workspace` con stato derivato: stato brani, carichi, medie, criticità, slot da decidere, liste extra (PRD §14, `01` §6–§7). Logica nel backend, test sui numeri."
+1. **Completato:** `GET /api/confetture/{id}/workspace` restituisce stato dei brani e slot, assegnazioni/candidature, carichi e rapporti, medie e distribuzioni per famiglia, criticità, slot da decidere e proposte extra ricalcolate; test numerici per gli indicatori (PRD §14, `01` §6–§7).
 2. "Pagina Workspace: intestazione con azioni, blocco analytics, elenco musicisti richiudibile, scaletta con brani espandibili (shadcn `Accordion`/`Collapsible`, `Badge`, `Table`) e i colori/icone di §13.3."
 3. "Filtri di §13.4."
 4. "Assegnazione con **click** sui chip candidato, blocco/sblocco, nascondi/mostra, note, tonalità, obbligatorio/facoltativo, aggiunta slot (DOM-10)."

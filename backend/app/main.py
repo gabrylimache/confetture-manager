@@ -11,6 +11,7 @@ from app.routers.algorithm import router as algorithm_router
 from app.routers.confetture import router as confetture_router
 from app.routers.csv_import import router as csv_import_router
 from app.routers.structure import router as structure_router
+from app.routers.workspace import router as workspace_router
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
@@ -34,6 +35,7 @@ app.include_router(confetture_router)
 app.include_router(algorithm_router)
 app.include_router(structure_router)
 app.include_router(csv_import_router)
+app.include_router(workspace_router)
 
 
 @app.get("/api/health", tags=["health"])
