@@ -16,7 +16,15 @@ from app.schemas.publishing import (
     PublishedSnapshotSongRead,
     PublishedSnapshotSlotRead,
 )
-from app.services.publish_github.client import GitHubPublishError, upload_file
+from app.services.publish_github.client import (
+    GitHubPublishError,
+    create_blob,
+    create_commit,
+    create_tree,
+    get_branch_head_sha,
+    get_commit_tree_sha,
+    update_branch_head,
+)
 from app.services.publish_github.payloads import (
     PublicationFile,
     build_public_manifest,
@@ -173,37 +181,91 @@ def test_public_pdf_paths_resolve_name_collisions(
     ]
 
 
-def test_upload_file_creates_and_updates_contents_with_sha() -> None:
+def _atomic_commit_handler(requests: list[httpx.Request]):
+    """Simula un repository GitHub coerente lungo l'intera sequenza Git Data API."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        path = request.url.path
+        method = request.method
+
+        if method == "GET" and path.endswith("/git/ref/heads/main"):
+            return httpx.Response(200, json={"object": {"sha": "head-sha"}})
+        if method == "GET" and path.endswith("/git/commits/head-sha"):
+            return httpx.Response(200, json={"tree": {"sha": "base-tree-sha"}})
+        if method == "POST" and path.endswith("/git/blobs"):
+            blob_index = sum(1 for r in requests if r.url.path.endswith("/git/blobs"))
+            return httpx.Response(201, json={"sha": f"blob-sha-{blob_index}"})
+        if method == "POST" and path.endswith("/git/trees"):
+            body = json.loads(request.content)
+            assert body["base_tree"] == "base-tree-sha"
+            assert {entry["path"] for entry in body["tree"]} == {
+                "data/latest.json",
+                "pdfs/scaletta-generale.pdf",
+            }
+            return httpx.Response(201, json={"sha": "new-tree-sha"})
+        if method == "POST" and path.endswith("/git/commits"):
+            body = json.loads(request.content)
+            assert body["tree"] == "new-tree-sha"
+            assert body["parents"] == ["head-sha"]
+            return httpx.Response(201, json={"sha": "new-commit-sha"})
+        if method == "PATCH" and path.endswith("/git/refs/heads/main"):
+            body = json.loads(request.content)
+            assert body["sha"] == "new-commit-sha"
+            assert body["force"] is False
+            return httpx.Response(200)
+
+        raise AssertionError(f"Chiamata inattesa: {method} {path}")
+
+    return handler
+
+
+def test_publish_files_creates_exactly_one_commit_for_all_files() -> None:
+    requests: list[httpx.Request] = []
+    settings = Settings(gh_pages_repo="owner/repo", gh_pages_token="fake-token")
+    files = [
+        PublicationFile(path="data/latest.json", content=b"{}"),
+        PublicationFile(path="pdfs/scaletta-generale.pdf", content=b"%PDF-"),
+    ]
+
+    publish_files(
+        settings, files, httpx.MockTransport(_atomic_commit_handler(requests))
+    )
+
+    patch_requests = [r for r in requests if r.method == "PATCH"]
+    blob_requests = [r for r in requests if r.url.path.endswith("/git/blobs")]
+    assert len(patch_requests) == 1  # un solo spostamento del branch = un solo commit
+    assert len(blob_requests) == 2  # un blob per file, nessuna PUT su /contents
+
+
+def test_publisher_does_not_move_branch_if_commit_creation_fails() -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        if request.method == "GET":
-            if len(requests) == 1:
-                return httpx.Response(404)
-            return httpx.Response(200, json={"sha": "existing-sha"})
-        return httpx.Response(201)
+        path = request.url.path
+        if request.method == "GET" and path.endswith("/git/ref/heads/main"):
+            return httpx.Response(200, json={"object": {"sha": "head-sha"}})
+        if request.method == "GET" and path.endswith("/git/commits/head-sha"):
+            return httpx.Response(200, json={"tree": {"sha": "base-tree-sha"}})
+        if request.method == "POST" and path.endswith("/git/blobs"):
+            return httpx.Response(201, json={"sha": "blob-sha"})
+        if request.method == "POST" and path.endswith("/git/trees"):
+            return httpx.Response(201, json={"sha": "new-tree-sha"})
+        if request.method == "POST" and path.endswith("/git/commits"):
+            return httpx.Response(422)  # GitHub rifiuta la creazione del commit
+        raise AssertionError(f"Chiamata inattesa dopo il fallimento: {request.method} {path}")
 
-    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
-        upload_file(
-            client, "owner/repo", "fake-token", "data/latest.json", b"{}", "publish"
-        )
-        upload_file(
-            client,
-            "owner/repo",
-            "fake-token",
-            "data/latest.json",
-            b'{"x":1}',
-            "publish",
+    settings = Settings(gh_pages_repo="owner/repo", gh_pages_token="fake-token")
+
+    with pytest.raises(GitHubPublishError):
+        publish_files(
+            settings,
+            [PublicationFile(path="data/latest.json", content=b"{}")],
+            httpx.MockTransport(handler),
         )
 
-    first_body = json.loads(requests[1].content)
-    second_body = json.loads(requests[3].content)
-    assert first_body["content"] == base64.b64encode(b"{}").decode("ascii")
-    assert "sha" not in first_body
-    assert second_body["sha"] == "existing-sha"
-    assert requests[0].headers["Authorization"] == "Bearer fake-token"
-    assert requests[0].url.params["ref"] == "main"
+    assert not any(r.method == "PATCH" for r in requests)  # main non si è mosso
 
 
 def test_publisher_reports_github_auth_error_without_exposing_token() -> None:
