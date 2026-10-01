@@ -21,6 +21,7 @@ from app.schemas.workspace_mutations import (
 )
 from app.services.algorithm_run import save_workspace_undo
 from app.services.slot_families import propose_slot_family
+from app.services.workspace import get_workspace
 
 
 class DoubleRoleConflict(ValueError):
@@ -198,6 +199,41 @@ def set_assignment_locked(
     db.commit()
     db.refresh(assignment)
     return assignment
+
+
+def lock_complete_song_assignments(
+    db: Session, confettura_id: int
+) -> int:
+    """Blocca le assegnazioni aperte dei soli brani completi e visibili (UI-5)."""
+    workspace = get_workspace(db, confettura_id)
+    complete_song_ids = [
+        song.id for song in workspace.songs if song.status == "complete"
+    ]
+    if not complete_song_ids:
+        return 0
+
+    assignments = list(
+        db.scalars(
+            select(Assignment)
+            .join(
+                InstrumentSlot,
+                InstrumentSlot.id == Assignment.instrument_slot_id,
+            )
+            .where(
+                InstrumentSlot.song_id.in_(complete_song_ids),
+                Assignment.is_locked.is_(False),
+            )
+            .order_by(Assignment.instrument_slot_id)
+        )
+    )
+    if not assignments:
+        return 0
+
+    save_workspace_undo(db, confettura_id, "lock_complete_songs")
+    for assignment in assignments:
+        assignment.is_locked = True
+    db.commit()
+    return len(assignments)
 
 
 def move_assignment(db: Session, payload: WorkspaceAssignmentMove) -> bool:

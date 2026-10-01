@@ -484,6 +484,153 @@ def test_workspace_edit_endpoints_require_authentication(
         ).status_code
         == 401
     )
+    assert (
+        client.post(
+            f"/api/confetture/{ids['confettura']}/assignments/lock-complete"
+        ).status_code
+        == 401
+    )
+
+
+def test_bulk_lock_only_locks_open_assignments_of_complete_visible_songs_and_is_undoable(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, test_session, ids = workspace_edit_client
+    with test_session() as db:
+        db.add_all(
+            [
+                Assignment(
+                    instrument_slot_id=ids["bass"],
+                    musician_id=ids["first"],
+                    is_locked=True,
+                ),
+                Assignment(
+                    instrument_slot_id=ids["guitar"],
+                    musician_id=ids["first"],
+                    is_locked=False,
+                ),
+            ]
+        )
+        hidden_song = Song(
+            confettura_id=ids["confettura"],
+            title="Brano nascosto",
+            position=1,
+            tonality=None,
+            public_notes="",
+            admin_notes="",
+            almost_rule="auto",
+            is_hidden=True,
+            is_admin_validated=False,
+        )
+        incomplete_song = Song(
+            confettura_id=ids["confettura"],
+            title="Brano incompleto",
+            position=2,
+            tonality=None,
+            public_notes="",
+            admin_notes="",
+            almost_rule="auto",
+            is_hidden=False,
+            is_admin_validated=False,
+        )
+        db.add_all([hidden_song, incomplete_song])
+        db.flush()
+        hidden_slot = InstrumentSlot(
+            song_id=hidden_song.id,
+            display_name="Basso",
+            family="Basso",
+            is_vocal=False,
+            is_required=True,
+            position=0,
+            admin_notes="",
+        )
+        incomplete_assigned_slot = InstrumentSlot(
+            song_id=incomplete_song.id,
+            display_name="Basso",
+            family="Basso",
+            is_vocal=False,
+            is_required=True,
+            position=0,
+            admin_notes="",
+        )
+        incomplete_open_slot = InstrumentSlot(
+            song_id=incomplete_song.id,
+            display_name="Chitarra",
+            family="Chitarra",
+            is_vocal=False,
+            is_required=True,
+            position=1,
+            admin_notes="",
+        )
+        db.add_all(
+            [hidden_slot, incomplete_assigned_slot, incomplete_open_slot]
+        )
+        db.flush()
+        hidden_assignment = Assignment(
+            instrument_slot_id=hidden_slot.id,
+            musician_id=ids["first"],
+            is_locked=False,
+        )
+        incomplete_assignment = Assignment(
+            instrument_slot_id=incomplete_assigned_slot.id,
+            musician_id=ids["second"],
+            is_locked=False,
+        )
+        db.add_all([hidden_assignment, incomplete_assignment])
+        db.commit()
+        slot_ids = {
+            "bass": ids["bass"],
+            "guitar": ids["guitar"],
+            "hidden": hidden_slot.id,
+            "incomplete": incomplete_assigned_slot.id,
+        }
+
+    endpoint = (
+        f"/api/confetture/{ids['confettura']}/assignments/lock-complete"
+    )
+    response = client.post(endpoint)
+    assert response.status_code == 200
+    assert response.json() == {"locked_count": 1}
+
+    with test_session() as db:
+        lock_states = {
+            assignment.instrument_slot_id: assignment.is_locked
+            for assignment in db.scalars(
+                select(Assignment).where(
+                    Assignment.instrument_slot_id.in_(slot_ids.values())
+                )
+            )
+        }
+    assert lock_states == {
+        slot_ids["bass"]: True,
+        slot_ids["guitar"]: True,
+        slot_ids["hidden"]: False,
+        slot_ids["incomplete"]: False,
+    }
+
+    no_op = client.post(endpoint)
+    assert no_op.status_code == 200
+    assert no_op.json() == {"locked_count": 0}
+    undone = client.post(f"/api/confetture/{ids['confettura']}/undo")
+    assert undone.status_code == 200
+    assert undone.json()["restored"] is True
+    with test_session() as db:
+        restored_lock_states = {
+            assignment.instrument_slot_id: assignment.is_locked
+            for assignment in db.scalars(
+                select(Assignment).where(
+                    Assignment.instrument_slot_id.in_(slot_ids.values())
+                )
+            )
+        }
+    assert restored_lock_states == {
+        slot_ids["bass"]: True,
+        slot_ids["guitar"]: False,
+        slot_ids["hidden"]: False,
+        slot_ids["incomplete"]: False,
+    }
 
 
 def test_assignment_move_swaps_assignees_and_undo_restores_them(

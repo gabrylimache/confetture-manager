@@ -14,6 +14,10 @@ class WorkspaceAssignmentMutationRead(BaseModel):
     is_locked: bool
 
 
+class WorkspaceBulkLockRead(BaseModel):
+    locked_count: int
+
+
 class WorkspaceAddedSlotRead(BaseModel):
     id: int
     display_name: str

@@ -1614,27 +1614,6 @@ export function ConfetturaWorkspacePage() {
     },
   })
 
-  const runAlgorithm = useMutation({
-    mutationFn: async () => {
-      const response = await apiFetch(
-        `/api/confetture/${confetturaId}/algorithm/run`,
-        { method: 'POST' },
-      )
-      return (await response.json()) as components['schemas']['AlgorithmRunRead']
-    },
-    onSuccess: async (result) => {
-      await queryClient.invalidateQueries({
-        queryKey: workspaceKey(confetturaId),
-      })
-      toast.success(
-        result.changed_count === 0
-          ? 'Algoritmo completato: nessuna assegnazione modificata.'
-          : `Algoritmo completato: ${result.changed_count} assegnazioni modificate.`,
-      )
-    },
-    onError: (error) => toast.error(getErrorMessage(error)),
-  })
-
   const undo = useMutation({
     mutationFn: async () => {
       const response = await apiFetch(
@@ -1651,6 +1630,57 @@ export function ConfetturaWorkspacePage() {
         result.restored
           ? 'Ultima operazione annullata.'
           : 'Non ci sono operazioni da annullare.',
+      )
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const runAlgorithm = useMutation({
+    mutationFn: async () => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/algorithm/run`,
+        { method: 'POST' },
+      )
+      return (await response.json()) as components['schemas']['AlgorithmRunRead']
+    },
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKey(confetturaId),
+      })
+      const message =
+        result.changed_count === 0
+          ? 'Algoritmo completato: nessuna assegnazione modificata.'
+          : `Algoritmo completato: ${result.changed_count} assegnazioni modificate.`
+      if (result.changed_count === 0) {
+        toast.success(message)
+        return
+      }
+      toast.success(message, {
+        action: {
+          label: 'Annulla',
+          onClick: () => undo.mutate(),
+        },
+      })
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const lockCompleteAssignments = useMutation({
+    mutationFn: async () => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/assignments/lock-complete`,
+        { method: 'POST' },
+      )
+      return (await response.json()) as components['schemas']['WorkspaceBulkLockRead']
+    },
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKey(confetturaId),
+      })
+      toast.success(
+        result.locked_count === 0
+          ? 'Non ci sono nuove assegnazioni da bloccare nei brani completi.'
+          : `${result.locked_count} assegnazioni dei brani completi bloccate.`,
       )
     },
     onError: (error) => toast.error(getErrorMessage(error)),
@@ -1878,7 +1908,10 @@ export function ConfetturaWorkspacePage() {
           null,
         )
   const busy =
-    runAlgorithm.isPending || undo.isPending || editWorkspace.isPending
+    runAlgorithm.isPending ||
+    undo.isPending ||
+    lockCompleteAssignments.isPending ||
+    editWorkspace.isPending
   const selectedMusicianId = musicianIdFilter
     ? Number(musicianIdFilter)
     : null
@@ -2102,6 +2135,15 @@ export function ConfetturaWorkspacePage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={busy}
+                onClick={() => lockCompleteAssignments.mutate()}
+                variant="outline"
+              >
+                {lockCompleteAssignments.isPending
+                  ? 'Blocco…'
+                  : 'Blocca assegnazioni brani completi'}
+              </Button>
               <Button
                 disabled={busy}
                 onClick={() => runAlgorithm.mutate()}

@@ -360,6 +360,23 @@ export interface paths {
         patch: operations["patch_song_order_api_confetture__confettura_id__songs_order_patch"];
         trace?: never;
     };
+    "/api/confetture/{confettura_id}/assignments/lock-complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Lock Complete Assignments */
+        post: operations["post_lock_complete_assignments_api_confetture__confettura_id__assignments_lock_complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/songs/{song_id}/slots": {
         parameters: {
             query?: never;
@@ -991,6 +1008,11 @@ export interface components {
             musician_name: string;
             /** Is Locked */
             is_locked: boolean;
+        };
+        /** WorkspaceBulkLockRead */
+        WorkspaceBulkLockRead: {
+            /** Locked Count */
+            locked_count: number;
         };
         /** WorkspaceCandidateRead */
         WorkspaceCandidateRead: {
@@ -2036,6 +2058,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_lock_complete_assignments_api_confetture__confettura_id__assignments_lock_complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceBulkLockRead"];
                 };
             };
             /** @description Validation Error */

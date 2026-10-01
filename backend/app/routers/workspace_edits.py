@@ -10,6 +10,7 @@ from app.schemas.workspace_mutations import (
     WorkspaceAssignmentCreate,
     WorkspaceAssignmentMove,
     WorkspaceAssignmentMutationRead,
+    WorkspaceBulkLockRead,
     WorkspaceMutationRead,
     WorkspaceSongOrderUpdate,
     WorkspaceSlotCreate,
@@ -19,6 +20,7 @@ from app.schemas.workspace_mutations import (
 from app.services.workspace_mutations import (
     add_song_slot,
     assign_candidate,
+    lock_complete_song_assignments,
     move_assignment,
     reorder_songs,
     set_assignment_locked,
@@ -70,6 +72,21 @@ def patch_song_order(
     except ValueError as error:
         raise _translate_error(error) from error
     return WorkspaceMutationRead(changed=changed)
+
+
+@router.post(
+    "/api/confetture/{confettura_id}/assignments/lock-complete",
+    response_model=WorkspaceBulkLockRead,
+)
+def post_lock_complete_assignments(
+    confettura_id: int,
+    db: Session = Depends(get_db),
+) -> WorkspaceBulkLockRead:
+    try:
+        locked_count = lock_complete_song_assignments(db, confettura_id)
+    except LookupError as error:
+        raise _translate_error(error) from error
+    return WorkspaceBulkLockRead(locked_count=locked_count)
 
 
 @router.post(
