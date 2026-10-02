@@ -53,6 +53,8 @@ import type { paths } from '@/lib/api-types'
 import { ConfetturaCsvImportPage } from '@/pages/ConfetturaCsvImportPage'
 import { ConfetturaFamiliesPage } from '@/pages/ConfetturaFamiliesPage'
 import { ConfetturaStructurePage } from '@/pages/ConfetturaStructurePage'
+import { ThemeProvider } from "@/components/ui/theme-provider"
+import { ModeToggle } from "@/components/ui/mode-toggle"
 
 const ConfetturaWorkspacePage = lazy(() =>
   import('@/pages/ConfetturaWorkspacePage').then(({ ConfetturaWorkspacePage }) => ({
@@ -391,6 +393,7 @@ function HomePage() {
             <span className="hidden text-sm text-muted-foreground sm:inline">
               {user?.username}
             </span>
+            <ModeToggle />
             <Button
               disabled={logout.isPending}
               onClick={() => logout.mutate()}
@@ -853,6 +856,7 @@ function ConfetturaFormDialog({
 
 function App() {
   return (
+    <ThemeProvider defaultTheme="dark" storageKey="vite-ui-theme">
     <BrowserRouter>
       <Routes>
         <Route element={<ProtectedRoute />}>
@@ -883,6 +887,7 @@ function App() {
       </Routes>
       <Toaster position="top-right" />
     </BrowserRouter>
+    </ThemeProvider>
   )
 }
 
