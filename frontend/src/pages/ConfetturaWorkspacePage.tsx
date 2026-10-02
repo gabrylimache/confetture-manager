@@ -43,7 +43,13 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { type FormEvent, type ReactNode, useState } from 'react'
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -428,6 +434,7 @@ function SongCard({
   onAssign,
   onLock,
   onEditSong,
+  onSaveTitle,
   onEditSlot,
   onToggleRequired,
   onAddSlot,
@@ -444,12 +451,16 @@ function SongCard({
   ) => void
   onLock: (assignmentId: number, locked: boolean) => void
   onEditSong: (song: WorkspaceSong) => void
+  onSaveTitle: (songId: number, title: string) => void
   onEditSlot: (slot: WorkspaceSlot) => void
   onToggleRequired: (slot: WorkspaceSlot, required: boolean) => void
   onAddSlot: (song: WorkspaceSong) => void
   onShowCandidates: (slot: WorkspaceSlot) => void
   onToggleHidden: (song: WorkspaceSong) => void
 }) {
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [titleDraft, setTitleDraft] = useState(song.title)
+  const cancelTitleEdit = useRef(false)
   const decisionsBySlot = new Map(
     workspace.slots_to_decide.map((decision) => [
       decision.slot_id,
@@ -469,9 +480,21 @@ function SongCard({
     disabled: isPending,
   })
 
+  function saveTitle() {
+    if (cancelTitleEdit.current) {
+      cancelTitleEdit.current = false
+      return
+    }
+    const title = titleDraft.trim()
+    setEditingTitle(false)
+    if (title && title !== song.title) onSaveTitle(song.id, title)
+    else setTitleDraft(song.title)
+  }
+
   return (
     <div
       className={isDragging ? 'z-10 opacity-40' : ''}
+      id={`workspace-song-${song.id}`}
       ref={setSortableNodeRef}
       style={{
         transform: CSS.Transform.toString(transform),
@@ -503,14 +526,50 @@ function SongCard({
           >
             <GripVertical aria-hidden="true" />
           </Button>
-        <AccordionTrigger className="min-w-0 flex-1 gap-4 py-4 hover:no-underline">
-          <div className="flex min-w-0 flex-1 flex-col gap-3 text-left sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-background/80 text-sm font-semibold text-muted-foreground">
-                {song.position}
-              </span>
-              <span className="truncate font-semibold">{song.title}</span>
-            </div>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-background/80 text-sm font-semibold text-muted-foreground">
+              {song.position}
+            </span>
+            {editingTitle ? (
+              <Input
+                aria-label={`Modifica titolo ${song.title}`}
+                autoFocus
+                className="h-9 min-w-0"
+                disabled={isPending}
+                maxLength={2000}
+                onBlur={saveTitle}
+                onChange={(event) => setTitleDraft(event.target.value)}
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    event.currentTarget.blur()
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault()
+                    cancelTitleEdit.current = true
+                    setTitleDraft(song.title)
+                    setEditingTitle(false)
+                  }
+                }}
+                value={titleDraft}
+              />
+            ) : (
+              <button
+                className="min-w-0 flex-1 truncate rounded-sm text-left font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                disabled={isPending}
+                onClick={() => {
+                  setTitleDraft(song.title)
+                  setEditingTitle(true)
+                }}
+                title="Fai clic per modificare il titolo"
+                type="button"
+              >
+                {song.title}
+              </button>
+            )}
+          </div>
+          <AccordionTrigger className="min-w-0 flex-1 gap-4 py-4 hover:no-underline">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 text-left sm:flex-row sm:items-center sm:justify-end">
             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
               <SongStatusBadge song={song} />
               {song.missing_voice && song.status !== 'hidden' && (
@@ -875,6 +934,106 @@ function SongEditorDialog({
   )
 }
 
+function NewSongDialog({
+  open,
+  pending,
+  onOpenChange,
+  onSave,
+}: {
+  open: boolean
+  pending: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (payload: components['schemas']['ManualSongCreate']) => void
+}) {
+  const [title, setTitle] = useState('')
+  const [tonality, setTonality] = useState('')
+  const [publicNotes, setPublicNotes] = useState('')
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const normalizedTitle = title.trim()
+    if (!normalizedTitle) return
+    onSave({
+      title: normalizedTitle,
+      notes: '',
+      tonality: tonality.trim() || null,
+      public_notes: publicNotes.trim(),
+      slots: [],
+    })
+  }
+
+  return (
+    <Dialog
+      onOpenChange={(nextOpen) => {
+        if (!pending) onOpenChange(nextOpen)
+        if (!nextOpen && !pending) {
+          setTitle('')
+          setTonality('')
+          setPublicNotes('')
+        }
+      }}
+      open={open}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Nuova canzone</DialogTitle>
+          <DialogDescription>
+            Il brano verrà aggiunto in fondo alla scaletta. Potrai aggiungere
+            slot e candidature dopo la creazione.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={submit}>
+          <div className="space-y-2">
+            <Label htmlFor="new-song-title">Titolo</Label>
+            <Input
+              autoFocus
+              id="new-song-title"
+              maxLength={2000}
+              onChange={(event) => setTitle(event.target.value)}
+              required
+              value={title}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="new-song-tonality">Tonalità (opzionale)</Label>
+            <Input
+              id="new-song-tonality"
+              maxLength={50}
+              onChange={(event) => setTonality(event.target.value)}
+              value={tonality}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="new-song-public-notes">
+              Note pubbliche (opzionali)
+            </Label>
+            <textarea
+              className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              id="new-song-public-notes"
+              maxLength={10000}
+              onChange={(event) => setPublicNotes(event.target.value)}
+              value={publicNotes}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              disabled={pending}
+              onClick={() => onOpenChange(false)}
+              type="button"
+              variant="outline"
+            >
+              Annulla
+            </Button>
+            <Button disabled={pending || !title.trim()} type="submit">
+              {pending ? 'Creazione…' : 'Crea canzone'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function SlotEditorDialog({
   slot,
   pending,
@@ -1022,6 +1181,7 @@ function SlotCandidatesSheet({
   pending,
   onOpenChange,
   onAssign,
+  onAddCandidate,
   onSaveNote,
 }: {
   selected: { song: WorkspaceSong; slot: WorkspaceSlot } | null
@@ -1029,6 +1189,7 @@ function SlotCandidatesSheet({
   pending: boolean
   onOpenChange: (open: boolean) => void
   onAssign: (musicianId: number, allowNonCandidate: boolean) => void
+  onAddCandidate: (slotId: number, musicianId: number) => void
   onSaveNote: (slotId: number, note: string) => void
 }) {
   const slot = selected?.slot
@@ -1155,18 +1316,36 @@ function SlotCandidatesSheet({
                               </Badge>
                             )}
                           </span>
-                          {slot.assignment?.musician_id ===
-                          candidate.musician_id ? (
-                            <Badge variant="secondary">Assegnato</Badge>
-                          ) : (
-                            <Button
-                              disabled={pending || Boolean(slot.assignment?.is_locked)}
-                              onClick={() => onAssign(candidate.musician_id, true)}
-                              size="sm"
-                            >
-                              Assegna
-                            </Button>
-                          )}
+                          <div className="flex shrink-0 gap-2">
+                            {slot.assignment?.musician_id ===
+                            candidate.musician_id ? (
+                              <Badge variant="secondary">Assegnato</Badge>
+                            ) : (
+                              <Button
+                                disabled={
+                                  pending || Boolean(slot.assignment?.is_locked)
+                                }
+                                onClick={() =>
+                                  onAssign(candidate.musician_id, true)
+                                }
+                                size="sm"
+                              >
+                                Assegna
+                              </Button>
+                            )}
+                            {!applications.has(candidate.musician_id) && (
+                              <Button
+                                disabled={pending}
+                                onClick={() =>
+                                  onAddCandidate(slot.id, candidate.musician_id)
+                                }
+                                size="sm"
+                                variant="outline"
+                              >
+                                Aggiungi candidatura
+                              </Button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1182,7 +1361,7 @@ function SlotCandidatesSheet({
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   Puoi selezionare anche chi non compare nelle proposte. La
-                  candidatura admin viene aggiunta insieme all’assegnazione.
+                  candidatura viene aggiunta senza assegnare il musicista.
                 </p>
               </div>
               {manualOptions.length > 0 ? (
@@ -1194,11 +1373,12 @@ function SlotCandidatesSheet({
                     >
                       <span className="font-medium">{musician.full_name}</span>
                       <Button
-                        disabled={pending || Boolean(slot.assignment?.is_locked)}
-                        onClick={() => onAssign(musician.id, true)}
+                        disabled={pending}
+                        onClick={() => onAddCandidate(slot.id, musician.id)}
                         size="sm"
+                        variant="outline"
                       >
-                        Aggiungi e assegna
+                        Aggiungi candidatura
                       </Button>
                     </div>
                   ))}
@@ -1585,6 +1765,9 @@ export function ConfetturaWorkspacePage() {
   const [musicianFilter, setMusicianFilter] = useState<MusicianFilter>('all')
   const [familyFilter, setFamilyFilter] = useState('')
   const [musicianIdFilter, setMusicianIdFilter] = useState('')
+  const [newSongDialogOpen, setNewSongDialogOpen] = useState(false)
+  const [openSongIds, setOpenSongIds] = useState<string[]>([])
+  const [songToRevealId, setSongToRevealId] = useState<number | null>(null)
   const [editingSong, setEditingSong] = useState<WorkspaceSong | null>(null)
   const [editingSlot, setEditingSlot] = useState<WorkspaceSlot | null>(null)
   const [addingSlotToSong, setAddingSlotToSong] =
@@ -1628,6 +1811,70 @@ export function ConfetturaWorkspacePage() {
       )
       return (await response.json()) as components['schemas']['PublishedSnapshotRead'][]
     },
+  })
+
+  useEffect(() => {
+    if (
+      songToRevealId === null ||
+      !workspace.data?.songs.some((song) => song.id === songToRevealId)
+    ) {
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById(`workspace-song-${songToRevealId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      setSongToRevealId(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [songToRevealId, workspace.data?.songs])
+
+  const createManualSong = useMutation({
+    mutationFn: async (payload: components['schemas']['ManualSongCreate']) => {
+      const response = await apiFetch(
+        `/api/confetture/${confetturaId}/structure/manual-song`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+      )
+      return (await response.json()) as components['schemas']['SongRead']
+    },
+    onSuccess: async (song) => {
+      setNewSongDialogOpen(false)
+      setSongFilter('all')
+      setMusicianFilter('all')
+      setFamilyFilter('')
+      setMusicianIdFilter('')
+      setOpenSongIds([String(song.id)])
+      setSongToRevealId(song.id)
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKey(confetturaId),
+      })
+      toast.success('Canzone aggiunta alla scaletta.')
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const addApplication = useMutation({
+    mutationFn: async (input: { slotId: number; musicianId: number }) => {
+      await apiFetch('/api/applications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instrument_slot_id: input.slotId,
+          musician_id: input.musicianId,
+        }),
+      })
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKey(confetturaId),
+      })
+      toast.success('Candidatura aggiunta.')
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
   })
 
   const undo = useMutation({
@@ -1988,6 +2235,8 @@ export function ConfetturaWorkspacePage() {
     runAlgorithm.isPending ||
     undo.isPending ||
     lockCompleteAssignments.isPending ||
+    createManualSong.isPending ||
+    addApplication.isPending ||
     publishSnapshot.isPending ||
     publishToSite.isPending ||
     editWorkspace.isPending
@@ -2452,12 +2701,22 @@ export function ConfetturaWorkspacePage() {
                 Brani
               </h2>
             </div>
-            <p className="text-sm text-muted-foreground">
-              {hasActiveFilters
-                ? `${filteredSongs.length} di ${data.songs.length} brani`
-                : `${data.songs.length} brani`}{' '}
-              · seleziona un brano per vedere slot e candidature
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm text-muted-foreground">
+                {hasActiveFilters
+                  ? `${filteredSongs.length} di ${data.songs.length} brani`
+                  : `${data.songs.length} brani`}{' '}
+                · seleziona un brano per vedere slot e candidature
+              </p>
+              <Button
+                disabled={busy}
+                onClick={() => setNewSongDialogOpen(true)}
+                size="sm"
+              >
+                <Plus aria-hidden="true" />
+                Nuova canzone
+              </Button>
+            </div>
           </div>
 
           {data.songs.length === 0 ? (
@@ -2513,12 +2772,28 @@ export function ConfetturaWorkspacePage() {
               items={filteredSongs.map((song) => `song-${song.id}`)}
               strategy={verticalListSortingStrategy}
             >
-              <Accordion className="gap-3" type="multiple">
+              <Accordion
+                className="gap-3"
+                onValueChange={setOpenSongIds}
+                type="multiple"
+                value={openSongIds}
+              >
                 {filteredSongs.map((song) => (
                   <SongCard
                     isPending={busy}
                     key={song.id}
                     onAddSlot={setAddingSlotToSong}
+                    onSaveTitle={(songId, title) =>
+                      editWorkspace.mutate({
+                        kind: 'song',
+                        songId,
+                        payload: {
+                          title,
+                          public_notes: song.public_notes,
+                          admin_notes: song.admin_notes,
+                        },
+                      })
+                    }
                     onAssign={assignCandidate}
                     onEditSlot={setEditingSlot}
                     onEditSong={setEditingSong}
@@ -2661,6 +2936,9 @@ export function ConfetturaWorkspacePage() {
         key={candidateSheetSlotId ?? 'closed-candidates'}
         musicians={data.musicians}
         onAssign={assignFromCandidateSheet}
+        onAddCandidate={(slotId, musicianId) =>
+          addApplication.mutate({ slotId, musicianId })
+        }
         onOpenChange={(open) => {
           if (!open) setCandidateSheetSlotId(null)
         }}
@@ -2673,6 +2951,12 @@ export function ConfetturaWorkspacePage() {
         }
         pending={busy}
         selected={candidateSheetSelection}
+      />
+      <NewSongDialog
+        onOpenChange={setNewSongDialogOpen}
+        onSave={(payload) => createManualSong.mutate(payload)}
+        open={newSongDialogOpen}
+        pending={createManualSong.isPending}
       />
 
       <AlertDialog

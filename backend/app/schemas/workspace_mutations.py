@@ -30,10 +30,35 @@ class WorkspaceAddedSlotRead(BaseModel):
 class WorkspaceSongUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    title: str | None = Field(default=None, min_length=1, max_length=2000)
     tonality: str | None = Field(default=None, max_length=50)
     public_notes: str = Field(default="", max_length=10000)
     admin_notes: str = Field(default="", max_length=10000)
     is_hidden: bool | None = None
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        title = value.strip()
+        if not title:
+            raise ValueError("Il titolo del brano non può essere vuoto.")
+        return title
+
+
+class WorkspaceApplicationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    musician_id: int = Field(gt=0)
+    instrument_slot_id: int = Field(gt=0)
+
+
+class WorkspaceApplicationRead(BaseModel):
+    id: int
+    musician_id: int
+    instrument_slot_id: int
+    source: str
 
 
 class WorkspaceSlotCreate(BaseModel):

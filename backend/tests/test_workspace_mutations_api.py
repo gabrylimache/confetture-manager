@@ -12,6 +12,7 @@ from app.models import (
     Confettura,
     InstrumentSlot,
     Musician,
+    PublishedSnapshot,
     Song,
     User,
 )
@@ -333,6 +334,122 @@ def test_song_slot_edits_and_added_slot_are_undoable(
     assert undo_added.status_code == 200
     with test_session() as db:
         assert db.get(InstrumentSlot, added_slot_id) is None
+
+
+def test_song_title_update_preserves_domain_relations_and_existing_snapshot(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, test_session, ids = workspace_edit_client
+    published = client.post(
+        f"/api/confetture/{ids['confettura']}/publish",
+        json={"kind": "official"},
+    )
+    assert published.status_code == 201
+    snapshot_before = published.json()["snapshot"]
+    workspace_before = client.get(
+        f"/api/confetture/{ids['confettura']}/workspace"
+    ).json()
+    song_before = next(
+        song for song in workspace_before["songs"] if song["id"] == ids["song"]
+    )
+    slot_ids_before = [slot["id"] for slot in song_before["slots"]]
+    assignment_ids_before = [
+        slot["assignment"]["id"]
+        for slot in song_before["slots"]
+        if slot["assignment"] is not None
+    ]
+    application_count_before = len(
+        [
+            application
+            for slot in song_before["slots"]
+            for application in slot["candidates"]
+        ]
+    )
+
+    updated = client.patch(
+        f"/api/songs/{ids['song']}",
+        json={"title": "  Titolo aggiornato  "},
+    )
+
+    assert updated.status_code == 200
+    workspace_after = client.get(
+        f"/api/confetture/{ids['confettura']}/workspace"
+    ).json()
+    song_after = next(
+        song for song in workspace_after["songs"] if song["id"] == ids["song"]
+    )
+    assert song_after["title"] == "Titolo aggiornato"
+    assert song_after["position"] == song_before["position"]
+    assert [slot["id"] for slot in song_after["slots"]] == slot_ids_before
+    assert [
+        slot["assignment"]["id"]
+        for slot in song_after["slots"]
+        if slot["assignment"] is not None
+    ] == assignment_ids_before
+    assert sum(len(slot["candidates"]) for slot in song_after["slots"]) == application_count_before
+    snapshots_after = client.get(
+        f"/api/confetture/{ids['confettura']}/snapshots"
+    ).json()
+    assert snapshots_after[0]["snapshot"] == snapshot_before
+    assert snapshots_after[0]["snapshot"]["songs"][0]["title"] != "Titolo aggiornato"
+
+    with test_session() as db:
+        saved_snapshot = db.get(PublishedSnapshot, published.json()["id"])
+        assert saved_snapshot is not None
+        assert "Titolo aggiornato" not in saved_snapshot.snapshot_json
+
+    blank = client.patch(f"/api/songs/{ids['song']}", json={"title": " \t "})
+    assert blank.status_code == 422
+    assert "titolo del brano non può essere vuoto" in blank.text
+
+
+def test_duplicate_manual_application_returns_clear_conflict_without_duplicate_row(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, test_session, ids = workspace_edit_client
+    payload = {
+        "instrument_slot_id": ids["guitar"],
+        "musician_id": ids["second"],
+    }
+
+    first = client.post("/api/applications", json=payload)
+    duplicate = client.post("/api/applications", json=payload)
+
+    assert first.status_code == 201
+    assert first.json()["source"] == "admin"
+    assert duplicate.status_code == 409
+    assert "già candidato" in duplicate.json()["detail"]
+    with test_session() as db:
+        rows = list(
+            db.scalars(
+                select(Application).where(
+                    Application.instrument_slot_id == ids["guitar"],
+                    Application.musician_id == ids["second"],
+                )
+            )
+        )
+        assert len(rows) == 1
+        assert rows[0].source == "admin"
+        assert db.scalar(
+            select(Assignment.id).where(
+                Assignment.instrument_slot_id == ids["guitar"],
+                Assignment.musician_id == ids["second"],
+            )
+        ) is None
+
+    undone = client.post(f"/api/confetture/{ids['confettura']}/undo")
+    assert undone.status_code == 200
+    with test_session() as db:
+        assert db.scalar(
+            select(Application.id).where(
+                Application.instrument_slot_id == ids["guitar"],
+                Application.musician_id == ids["second"],
+            )
+        ) is None
 
 
 def test_assignment_rejects_non_candidate_and_foreign_musician(

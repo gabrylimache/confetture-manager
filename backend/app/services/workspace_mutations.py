@@ -14,6 +14,7 @@ from app.models import (
 from app.schemas.workspace_mutations import (
     WorkspaceAssignmentCreate,
     WorkspaceAssignmentMove,
+    WorkspaceApplicationCreate,
     WorkspaceSlotCreate,
     WorkspaceSlotUpdate,
     WorkspaceSongOrderUpdate,
@@ -60,6 +61,43 @@ def update_song(
         setattr(song, key, value)
     db.commit()
     return True
+
+
+def add_application(
+    db: Session, payload: WorkspaceApplicationCreate
+) -> Application:
+    row = db.execute(
+        select(InstrumentSlot, Song)
+        .join(Song, Song.id == InstrumentSlot.song_id)
+        .where(InstrumentSlot.id == payload.instrument_slot_id)
+    ).one_or_none()
+    if row is None:
+        raise LookupError("Slot non trovato.")
+    slot, song = row
+    musician = db.get(Musician, payload.musician_id)
+    if musician is None:
+        raise LookupError("Musicista non trovato in questa Confettura.")
+    if musician.confettura_id != song.confettura_id:
+        raise LookupError("Il musicista non appartiene a questa Confettura.")
+    existing = db.scalar(
+        select(Application).where(
+            Application.musician_id == musician.id,
+            Application.instrument_slot_id == slot.id,
+        )
+    )
+    if existing is not None:
+        raise ValueError("Il musicista è già candidato per questo slot.")
+
+    save_workspace_undo(db, song.confettura_id, "application_create")
+    application = Application(
+        musician_id=musician.id,
+        instrument_slot_id=slot.id,
+        source="admin",
+    )
+    db.add(application)
+    db.commit()
+    db.refresh(application)
+    return application
 
 
 def add_song_slot(

@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.schemas.workspace_mutations import (
+    WorkspaceApplicationCreate,
+    WorkspaceApplicationRead,
     WorkspaceAddedSlotRead,
     WorkspaceAssignmentCreate,
     WorkspaceAssignmentMove,
@@ -18,6 +20,7 @@ from app.schemas.workspace_mutations import (
     WorkspaceSongUpdate,
 )
 from app.services.workspace_mutations import (
+    add_application,
     add_song_slot,
     assign_candidate,
     lock_complete_song_assignments,
@@ -54,6 +57,34 @@ def patch_song(
     except LookupError as error:
         raise _translate_error(error) from error
     return WorkspaceMutationRead(changed=changed)
+
+
+@router.post(
+    "/api/applications",
+    response_model=WorkspaceApplicationRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def post_application(
+    payload: WorkspaceApplicationCreate,
+    db: Session = Depends(get_db),
+) -> WorkspaceApplicationRead:
+    try:
+        application = add_application(db, payload)
+    except LookupError as error:
+        raise _translate_error(error) from error
+    except ValueError as error:
+        raise _translate_error(error) from error
+    except IntegrityError as error:
+        db.rollback()
+        raise _translate_error(
+            ValueError("Il musicista è già candidato per questo slot.")
+        ) from error
+    return WorkspaceApplicationRead(
+        id=application.id,
+        musician_id=application.musician_id,
+        instrument_slot_id=application.instrument_slot_id,
+        source=application.source,
+    )
 
 
 @router.patch(

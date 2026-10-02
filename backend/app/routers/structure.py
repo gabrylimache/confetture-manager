@@ -262,24 +262,13 @@ def create_manual_song(
     db: Session = Depends(get_db),
 ) -> SongRead:
     _get_confettura_or_404(db, confettura_id)
-    existing_import = db.scalar(
-        select(Import).where(Import.confettura_id == confettura_id)
-    )
-    if existing_import and (
-        existing_import.form_structure_json is not None
-        or existing_import.csv_sha256 is not None
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Non è possibile aggiungere brani manuali a una struttura importata.",
-        )
-
     songs = _get_songs(db, confettura_id)
     song = Song(
         confettura_id=confettura_id,
         title=payload.title,
         position=max((item.position for item in songs), default=-1) + 1,
-        public_notes="",
+        tonality=payload.tonality,
+        public_notes=payload.public_notes,
         admin_notes=payload.notes,
         almost_rule="auto",
         is_hidden=False,

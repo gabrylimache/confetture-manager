@@ -1,6 +1,6 @@
 import json
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models import Confettura, Import, Song
+from app.models import Confettura, Import, Musician, Song
 from app.models import User
 from app.routers.auth import password_hasher
 from app.services.slot_families import propose_slot_family
@@ -322,14 +322,14 @@ def test_families_endpoint_returns_proposals_and_saves_reviewed_values(
     assert duplicate.status_code == 422
 
 
-def test_manual_song_rejects_invalid_slots_and_imported_structure(
+def test_manual_song_rejects_invalid_title_but_allows_imported_structure(
     logged_in_client: TestClient,
 ) -> None:
     client = logged_in_client
     confettura_id = create_confettura(client)
     endpoint = f"/api/confetture/{confettura_id}/structure/manual-song"
 
-    invalid = client.post(endpoint, json={"title": "Senza slot", "slots": []})
+    invalid = client.post(endpoint, json={"title": "   ", "slots": []})
     assert invalid.status_code == 422
 
     structure = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
@@ -338,16 +338,102 @@ def test_manual_song_rejects_invalid_slots_and_imported_structure(
         json={"structure": structure, "selected_item_ids": ["3001"]},
     )
     assert upload.status_code == 201
-    assert (
-        client.post(
-            endpoint,
-            json={
-                "title": "Non consentito",
-                "slots": [{"display_name": "Basso"}],
-            },
-        ).status_code
-        == 409
+    created = client.post(
+        endpoint,
+        json={
+            "title": "Non consentito",
+            "slots": [{"display_name": "Basso"}],
+        },
     )
+    assert created.status_code == 201
+    assert created.json()["title"] == "Non consentito"
+
+
+def test_manual_song_can_be_added_after_csv_approval_without_initial_slots(
+    logged_in_client: TestClient,
+    auth_client: tuple[TestClient, sessionmaker[Session]],
+) -> None:
+    client = logged_in_client
+    _, test_session = auth_client
+    confettura_id = create_confettura(client, "Dopo import CSV")
+    with test_session() as db:
+        db.add(
+            Import(
+                confettura_id=confettura_id,
+                csv_filename="approvato.csv",
+                csv_sha256="a" * 64,
+                original_csv_text="nome\nMusicista Prova\n",
+                working_csv_text="nome\nMusicista Prova\n",
+                mapping_json="{}",
+                validated_at=datetime.now(UTC),
+            )
+        )
+        musician = Musician(
+            confettura_id=confettura_id,
+            full_name="Musicista Prova",
+            declared_instruments_raw="Basso",
+            admin_notes="",
+        )
+        db.add(musician)
+        db.commit()
+        musician_id = musician.id
+
+    created = client.post(
+        f"/api/confetture/{confettura_id}/structure/manual-song",
+        json={
+            "title": "  Brano deciso dopo  ",
+            "tonality": "La minore",
+            "public_notes": "Nota pubblica",
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    song = created.json()
+    assert song["title"] == "Brano deciso dopo"
+    assert song["position"] == 0
+    assert song["source_item_id"] is None
+    assert song["slots"] == []
+    with test_session() as db:
+        stored_song = db.get(Song, song["id"])
+        assert stored_song is not None
+        assert stored_song.tonality == "La minore"
+        assert stored_song.public_notes == "Nota pubblica"
+        assert stored_song.is_hidden is False
+        assert stored_song.is_admin_validated is False
+
+    slot = client.post(
+        f"/api/songs/{song['id']}/slots",
+        json={"display_name": "Basso"},
+    )
+    assert slot.status_code == 201
+    assert (slot.json()["family"], slot.json()["is_vocal"]) == ("Basso", False)
+    application = client.post(
+        "/api/applications",
+        json={
+            "instrument_slot_id": slot.json()["id"],
+            "musician_id": musician_id,
+        },
+    )
+    assert application.status_code == 201
+    assert application.json()["source"] == "admin"
+
+    run = client.post(f"/api/confetture/{confettura_id}/algorithm/run")
+    assert run.status_code == 200, run.text
+    workspace = client.get(f"/api/confetture/{confettura_id}/workspace").json()
+    manual_song = next(item for item in workspace["songs"] if item["id"] == song["id"])
+    assert manual_song["slots"][0]["assignment"]["musician_id"] == musician_id
+
+
+def test_manual_song_rejects_blank_title_and_trims_valid_title(
+    logged_in_client: TestClient,
+) -> None:
+    confettura_id = create_confettura(logged_in_client, "Titolo manuale")
+    endpoint = f"/api/confetture/{confettura_id}/structure/manual-song"
+
+    blank = logged_in_client.post(endpoint, json={"title": "  "})
+
+    assert blank.status_code == 422
+    assert "titolo del brano è obbligatorio" in blank.text
 
 
 def test_structure_endpoints_require_authentication(

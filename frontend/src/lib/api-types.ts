@@ -445,6 +445,23 @@ export interface paths {
         patch: operations["patch_song_api_songs__song_id__patch"];
         trace?: never;
     };
+    "/api/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Application */
+        post: operations["post_application_api_applications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/confetture/{confettura_id}/songs/order": {
         parameters: {
             query?: never;
@@ -1240,8 +1257,15 @@ export interface components {
              * @default
              */
             notes: string;
+            /** Tonality */
+            tonality?: string | null;
+            /**
+             * Public Notes
+             * @default
+             */
+            public_notes: string;
             /** Slots */
-            slots: components["schemas"]["ManualSlotCreate"][];
+            slots?: components["schemas"]["ManualSlotCreate"][];
         };
         /** PublishRequest */
         PublishRequest: {
@@ -1385,6 +1409,24 @@ export interface components {
             is_required: boolean;
             /** Position */
             position: number;
+        };
+        /** WorkspaceApplicationCreate */
+        WorkspaceApplicationCreate: {
+            /** Musician Id */
+            musician_id: number;
+            /** Instrument Slot Id */
+            instrument_slot_id: number;
+        };
+        /** WorkspaceApplicationRead */
+        WorkspaceApplicationRead: {
+            /** Id */
+            id: number;
+            /** Musician Id */
+            musician_id: number;
+            /** Instrument Slot Id */
+            instrument_slot_id: number;
+            /** Source */
+            source: string;
         };
         /** WorkspaceAssignmentCreate */
         WorkspaceAssignmentCreate: {
@@ -1734,6 +1776,8 @@ export interface components {
         };
         /** WorkspaceSongUpdate */
         WorkspaceSongUpdate: {
+            /** Title */
+            title?: string | null;
             /** Tonality */
             tonality?: string | null;
             /**
@@ -2643,6 +2687,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_application_api_applications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceApplicationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceApplicationRead"];
                 };
             };
             /** @description Validation Error */

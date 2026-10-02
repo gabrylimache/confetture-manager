@@ -183,6 +183,8 @@ export function ConfetturaStructurePage() {
     createManualSong.mutate({
       title: manualTitle.trim(),
       notes: manualNotes.trim(),
+      tonality: null,
+      public_notes: '',
       slots: manualSlots.map((slot) => ({
         ...slot,
         display_name: slot.display_name.trim(),

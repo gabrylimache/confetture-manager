@@ -105,12 +105,16 @@ class ManualSongCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=2000)
     notes: str = Field(default="", max_length=10000)
-    slots: list[ManualSlotCreate] = Field(min_length=1, max_length=500)
+    tonality: str | None = Field(default=None, max_length=50)
+    public_notes: str = Field(default="", max_length=10000)
+    slots: list[ManualSlotCreate] = Field(default_factory=list, max_length=500)
 
     @model_validator(mode="after")
     def validate_title(self) -> Self:
-        if not self.title.strip():
+        title = self.title.strip()
+        if not title:
             raise ValueError("Il titolo del brano è obbligatorio.")
+        self.title = title
         return self
 
 
