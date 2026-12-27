@@ -65,6 +65,16 @@ class WorkspaceSlotCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: str = Field(min_length=1, max_length=500)
+    family: str | None = Field(default=None, min_length=1, max_length=100)
+    is_required: bool | None = None
+
+    @field_validator("family")
+    @classmethod
+    def strip_family(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        family = value.strip()
+        return family or None
 
     @field_validator("display_name")
     @classmethod
@@ -73,6 +83,12 @@ class WorkspaceSlotCreate(BaseModel):
         if not name:
             raise ValueError("Il nome dello slot è obbligatorio.")
         return name
+
+
+class WorkspaceSlotBatchCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    slots: list[WorkspaceSlotCreate] = Field(min_length=1, max_length=50)
 
 
 class WorkspaceSlotUpdate(BaseModel):
@@ -114,3 +130,13 @@ class WorkspaceSongOrderUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ordered_song_ids: list[int] = Field(min_length=1)
+
+
+class WorkspaceDeleteImpactRead(BaseModel):
+    """Cosa si perde cancellando un brano o uno slot (conferma admin)."""
+
+    slots: int
+    applications: int
+    assignments: int
+    notes: int
+    preferences: int

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -48,6 +48,15 @@ def _get_confettura_or_404(db: Session, confettura_id: int) -> Confettura:
     return confettura
 
 
+def _archive_other_current(db: Session, keep_id: int | None) -> None:
+    # 06 §3: una sola Confettura attuale; segnarne una archivia la precedente.
+    statement = update(Confettura).where(Confettura.is_public_current.is_(True))
+    if keep_id is not None:
+        statement = statement.where(Confettura.id != keep_id)
+    db.execute(statement.values(is_public_current=False))
+    db.flush()
+
+
 @router.get("", response_model=list[ConfetturaRead])
 def list_confetture(db: Session = Depends(get_db)) -> list[Confettura]:
     return list(
@@ -63,11 +72,14 @@ def list_confetture(db: Session = Depends(get_db)) -> list[Confettura]:
 def create_confettura(
     payload: ConfetturaCreate, db: Session = Depends(get_db)
 ) -> Confettura:
+    if payload.is_public_current:
+        _archive_other_current(db, keep_id=None)
     confettura = Confettura(
         name=payload.name,
         event_date=payload.event_date,
         form_url=str(payload.form_url) if payload.form_url else None,
         is_public_current=payload.is_public_current,
+        voting_open=payload.voting_open,
     )
     db.add(confettura)
     try:
@@ -157,6 +169,8 @@ def update_confettura(
     updates = payload.model_dump(exclude_unset=True)
     if "form_url" in updates and updates["form_url"] is not None:
         updates["form_url"] = str(updates["form_url"])
+    if updates.get("is_public_current"):
+        _archive_other_current(db, keep_id=confettura.id)
     for field, value in updates.items():
         setattr(confettura, field, value)
     try:

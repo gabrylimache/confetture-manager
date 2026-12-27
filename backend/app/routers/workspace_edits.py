@@ -13,20 +13,29 @@ from app.schemas.workspace_mutations import (
     WorkspaceAssignmentMove,
     WorkspaceAssignmentMutationRead,
     WorkspaceBulkLockRead,
+    WorkspaceDeleteImpactRead,
     WorkspaceMutationRead,
     WorkspaceSongOrderUpdate,
+    WorkspaceSlotBatchCreate,
     WorkspaceSlotCreate,
     WorkspaceSlotUpdate,
     WorkspaceSongUpdate,
 )
+from app.services.song_proposals import accept_proposal, reject_proposal
 from app.services.workspace_mutations import (
     add_application,
     add_song_slot,
+    add_song_slots,
     assign_candidate,
+    delete_slot,
+    delete_song,
     lock_complete_song_assignments,
     move_assignment,
     reorder_songs,
     set_assignment_locked,
+    unassign_assignment,
+    slot_delete_impact,
+    song_delete_impact,
     update_slot,
     update_song,
 )
@@ -136,7 +145,9 @@ def post_song_slot(
         raise _translate_error(error) from error
     except IntegrityError as error:
         db.rollback()
-        raise _translate_error(ValueError("Lo slot non può essere aggiunto.")) from error
+        raise _translate_error(
+            ValueError("Lo slot non può essere aggiunto.")
+        ) from error
     return WorkspaceAddedSlotRead(
         id=slot.id,
         display_name=slot.display_name,
@@ -145,6 +156,38 @@ def post_song_slot(
         is_required=slot.is_required,
         position=slot.position,
     )
+
+
+@router.post(
+    "/api/songs/{song_id}/slots/batch",
+    response_model=list[WorkspaceAddedSlotRead],
+    status_code=status.HTTP_201_CREATED,
+)
+def post_song_slots(
+    song_id: int,
+    payload: WorkspaceSlotBatchCreate,
+    db: Session = Depends(get_db),
+) -> list[WorkspaceAddedSlotRead]:
+    try:
+        slots = add_song_slots(db, song_id, payload)
+    except LookupError as error:
+        raise _translate_error(error) from error
+    except IntegrityError as error:
+        db.rollback()
+        raise _translate_error(
+            ValueError("Gli slot non possono essere aggiunti.")
+        ) from error
+    return [
+        WorkspaceAddedSlotRead(
+            id=slot.id,
+            display_name=slot.display_name,
+            family=slot.family,
+            is_vocal=slot.is_vocal,
+            is_required=slot.is_required,
+            position=slot.position,
+        )
+        for slot in slots
+    ]
 
 
 @router.patch("/api/slots/{slot_id}", response_model=WorkspaceMutationRead)
@@ -232,6 +275,16 @@ def post_assignment_unlock(
     return _set_assignment_lock(db, assignment_id, locked=False)
 
 
+@router.delete(
+    "/api/assignments/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def remove_assignment(assignment_id: int, db: Session = Depends(get_db)) -> None:
+    try:
+        unassign_assignment(db, assignment_id)
+    except (LookupError, ValueError) as error:
+        raise _translate_error(error) from error
+
+
 def _set_assignment_lock(
     db: Session, assignment_id: int, *, locked: bool
 ) -> WorkspaceAssignmentMutationRead:
@@ -250,3 +303,69 @@ def _set_assignment_lock(
         musician_id=assignment.musician_id,
         is_locked=assignment.is_locked,
     )
+
+
+@router.post(
+    "/api/songs/{song_id}/proposal/accept", response_model=WorkspaceMutationRead
+)
+def post_accept_proposal(
+    song_id: int, db: Session = Depends(get_db)
+) -> WorkspaceMutationRead:
+    try:
+        accept_proposal(db, song_id)
+    except (LookupError, ValueError) as error:
+        raise _translate_error(error) from error
+    return WorkspaceMutationRead(changed=True)
+
+
+@router.post(
+    "/api/songs/{song_id}/proposal/reject", response_model=WorkspaceMutationRead
+)
+def post_reject_proposal(
+    song_id: int, db: Session = Depends(get_db)
+) -> WorkspaceMutationRead:
+    try:
+        reject_proposal(db, song_id)
+    except (LookupError, ValueError) as error:
+        raise _translate_error(error) from error
+    return WorkspaceMutationRead(changed=True)
+
+
+@router.get(
+    "/api/songs/{song_id}/delete-impact", response_model=WorkspaceDeleteImpactRead
+)
+def get_song_delete_impact(
+    song_id: int, db: Session = Depends(get_db)
+) -> WorkspaceDeleteImpactRead:
+    try:
+        return song_delete_impact(db, song_id)
+    except LookupError as error:
+        raise _translate_error(error) from error
+
+
+@router.delete("/api/songs/{song_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_song(song_id: int, db: Session = Depends(get_db)) -> None:
+    try:
+        delete_song(db, song_id)
+    except LookupError as error:
+        raise _translate_error(error) from error
+
+
+@router.get(
+    "/api/slots/{slot_id}/delete-impact", response_model=WorkspaceDeleteImpactRead
+)
+def get_slot_delete_impact(
+    slot_id: int, db: Session = Depends(get_db)
+) -> WorkspaceDeleteImpactRead:
+    try:
+        return slot_delete_impact(db, slot_id)
+    except LookupError as error:
+        raise _translate_error(error) from error
+
+
+@router.delete("/api/slots/{slot_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_slot(slot_id: int, db: Session = Depends(get_db)) -> None:
+    try:
+        delete_slot(db, slot_id)
+    except LookupError as error:
+        raise _translate_error(error) from error

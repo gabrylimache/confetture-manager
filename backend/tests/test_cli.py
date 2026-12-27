@@ -196,3 +196,89 @@ def test_create_admin_prompts_for_password(tmp_path, monkeypatch, capsys) -> Non
             assert user.password_hash != "correct horse battery"
     finally:
         engine.dispose()
+
+
+def test_migrations_to_head_keep_rows_linked_by_cascading_foreign_keys(
+    tmp_path,
+) -> None:
+    # Regressione: le migrazioni batch ricreano musicians/confetture; con
+    # foreign_keys=ON il DROP cancellava a cascata candidature e assegnazioni.
+    database_path = tmp_path / "existing.sqlite"
+    database_url = URL.create("sqlite", database=str(database_path))
+    alembic_config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    alembic_config.set_main_option(
+        "sqlalchemy.url", database_url.render_as_string(hide_password=False)
+    )
+    command.upgrade(alembic_config, "0004")
+
+    engine = create_engine(database_url)
+    tables = (
+        "confetture",
+        "songs",
+        "instrument_slots",
+        "musicians",
+        "applications",
+        "application_comments",
+        "assignments",
+    )
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO confetture (id, name, event_date, is_public_current) "
+                    "VALUES (1, 'Prova', '2026-01-01', 0)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO songs (id, confettura_id, title, position, "
+                    "public_notes, admin_notes, almost_rule, is_hidden, "
+                    "is_admin_validated) VALUES (1, 1, 'Brano', 0, '', '', "
+                    "'auto', 0, 0)"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO instrument_slots (id, song_id, display_name, "
+                    "family, is_vocal, is_required, position, admin_notes) "
+                    "VALUES (1, 1, 'Basso', 'Basso', 0, 1, 0, '')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO musicians (id, confettura_id, full_name, "
+                    "declared_instruments_raw, reliability, is_organizer, "
+                    "admin_notes) VALUES (1, 1, 'Anna', '', 5, 0, '')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO applications (musician_id, instrument_slot_id, "
+                    "source) VALUES (1, 1, 'csv')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO application_comments (musician_id, song_id, text) "
+                    "VALUES (1, 1, 'nota')"
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO assignments (instrument_slot_id, musician_id, "
+                    "is_locked) VALUES (1, 1, 1)"
+                )
+            )
+
+        command.upgrade(alembic_config, "head")
+
+        with engine.connect() as connection:
+            counts = {
+                table: connection.execute(
+                    text(f"SELECT COUNT(*) FROM {table}")
+                ).scalar_one()
+                for table in tables
+            }
+        assert counts == dict.fromkeys(tables, 1)
+    finally:
+        engine.dispose()

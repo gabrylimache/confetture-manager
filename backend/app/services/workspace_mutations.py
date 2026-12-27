@@ -1,27 +1,34 @@
 """Application mutations used by the admin workspace (DOM-10, UI-3, UI-6)."""
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    AdminPreference,
     Application,
+    ApplicationComment,
     Assignment,
     Confettura,
+    FavoriteSong,
     InstrumentSlot,
     Musician,
     Song,
+    UndoState,
+    official_song,
 )
 from app.schemas.workspace_mutations import (
     WorkspaceAssignmentCreate,
     WorkspaceAssignmentMove,
     WorkspaceApplicationCreate,
+    WorkspaceDeleteImpactRead,
+    WorkspaceSlotBatchCreate,
     WorkspaceSlotCreate,
     WorkspaceSlotUpdate,
     WorkspaceSongOrderUpdate,
     WorkspaceSongUpdate,
 )
 from app.services.algorithm_run import save_workspace_undo
-from app.services.slot_families import propose_slot_family
+from app.services.slot_families import slot_family_for
 from app.services.workspace import get_workspace
 
 
@@ -103,31 +110,43 @@ def add_application(
 def add_song_slot(
     db: Session, song_id: int, payload: WorkspaceSlotCreate
 ) -> InstrumentSlot:
+    return add_song_slots(db, song_id, WorkspaceSlotBatchCreate(slots=[payload]))[0]
+
+
+def add_song_slots(
+    db: Session, song_id: int, payload: WorkspaceSlotBatchCreate
+) -> list[InstrumentSlot]:
+    """Aggiunge uno o più slot in coda al brano con un solo passo di Undo."""
     song = _get_song(db, song_id)
-    proposal = propose_slot_family(payload.display_name)
-    position = (
-        db.scalar(
-            select(func.max(InstrumentSlot.position)).where(
-                InstrumentSlot.song_id == song_id
-            )
+    max_position = db.scalar(
+        select(func.max(InstrumentSlot.position)).where(
+            InstrumentSlot.song_id == song_id
         )
-        or -1
-    ) + 1
-    save_workspace_undo(db, song.confettura_id, "slot_create")
-    slot = InstrumentSlot(
-        song_id=song_id,
-        source_option_label=None,
-        display_name=payload.display_name,
-        family=proposal.family,
-        is_vocal=proposal.is_vocal,
-        is_required=proposal.is_required,
-        position=position,
-        admin_notes="",
     )
-    db.add(slot)
+    next_position = -1 if max_position is None else max_position
+    save_workspace_undo(db, song.confettura_id, "slot_create")
+    slots: list[InstrumentSlot] = []
+    for item in payload.slots:
+        next_position += 1
+        proposal = slot_family_for(item.display_name, item.family)
+        slot = InstrumentSlot(
+            song_id=song_id,
+            source_option_label=None,
+            display_name=item.display_name,
+            family=proposal.family,
+            is_vocal=proposal.is_vocal,
+            is_required=(
+                proposal.is_required if item.is_required is None else item.is_required
+            ),
+            position=next_position,
+            admin_notes="",
+        )
+        db.add(slot)
+        slots.append(slot)
     db.commit()
-    db.refresh(slot)
-    return slot
+    for slot in slots:
+        db.refresh(slot)
+    return slots
 
 
 def update_slot(
@@ -211,6 +230,8 @@ def assign_candidate(db: Session, payload: WorkspaceAssignmentCreate) -> Assignm
         db.add(assignment)
     else:
         assignment.musician_id = musician.id
+        # Scelta manuale: il motivo dell'algoritmo non vale più.
+        assignment.reason = None
     db.commit()
     db.refresh(assignment)
     return assignment
@@ -237,6 +258,25 @@ def set_assignment_locked(
     db.commit()
     db.refresh(assignment)
     return assignment
+
+
+def unassign_assignment(db: Session, assignment_id: int) -> None:
+    """Toglie l'assegnazione; la candidatura resta (richiesta 2026-12-27)."""
+    row = db.execute(
+        select(Assignment, Confettura)
+        .join(InstrumentSlot, InstrumentSlot.id == Assignment.instrument_slot_id)
+        .join(Song, Song.id == InstrumentSlot.song_id)
+        .join(Confettura, Confettura.id == Song.confettura_id)
+        .where(Assignment.id == assignment_id)
+    ).one_or_none()
+    if row is None:
+        raise LookupError("Assegnazione non trovata.")
+    assignment, confettura = row
+    if assignment.is_locked:
+        raise ValueError("L'assegnazione è bloccata: sbloccala prima di toglierla.")
+    save_workspace_undo(db, confettura.id, "unassign")
+    db.delete(assignment)
+    db.commit()
 
 
 def lock_complete_song_assignments(
@@ -360,9 +400,12 @@ def move_assignment(db: Session, payload: WorkspaceAssignmentMove) -> bool:
     save_workspace_undo(db, source_confettura.id, "assignment_move")
     if target_assignment is None:
         source_assignment.instrument_slot_id = target_slot.id
+        source_assignment.reason = None
     else:
         source_assignment.musician_id = target_musician_id
         target_assignment.musician_id = source_musician_id
+        source_assignment.reason = None
+        target_assignment.reason = None
     db.commit()
     return True
 
@@ -399,7 +442,7 @@ def reorder_songs(
     songs = list(
         db.scalars(
             select(Song)
-            .where(Song.confettura_id == confettura_id)
+            .where(Song.confettura_id == confettura_id, official_song())
             .order_by(Song.position, Song.id)
         )
     )
@@ -426,3 +469,76 @@ def reorder_songs(
         songs_by_id[song_id].position = position
     db.commit()
     return True
+
+
+def _count(db: Session, model, condition) -> int:
+    return db.scalar(select(func.count()).select_from(model).where(condition)) or 0
+
+
+def _slot_ids_of_song(db: Session, song_id: int) -> list[int]:
+    return list(
+        db.scalars(select(InstrumentSlot.id).where(InstrumentSlot.song_id == song_id))
+    )
+
+
+def song_delete_impact(db: Session, song_id: int) -> WorkspaceDeleteImpactRead:
+    _get_song(db, song_id)
+    slot_ids = _slot_ids_of_song(db, song_id)
+    return WorkspaceDeleteImpactRead(
+        slots=len(slot_ids),
+        applications=_count(
+            db, Application, Application.instrument_slot_id.in_(slot_ids)
+        ),
+        assignments=_count(db, Assignment, Assignment.instrument_slot_id.in_(slot_ids)),
+        notes=_count(db, ApplicationComment, ApplicationComment.song_id == song_id),
+        preferences=_count(db, AdminPreference, AdminPreference.song_id == song_id),
+    )
+
+
+def slot_delete_impact(db: Session, slot_id: int) -> WorkspaceDeleteImpactRead:
+    _get_slot_and_song(db, slot_id)
+    return WorkspaceDeleteImpactRead(
+        slots=1,
+        applications=_count(db, Application, Application.instrument_slot_id == slot_id),
+        assignments=_count(db, Assignment, Assignment.instrument_slot_id == slot_id),
+        notes=0,
+        preferences=0,
+    )
+
+
+def _drop_undo_history(db: Session, confettura_id: int) -> None:
+    # Gli undo salvati prima di una cancellazione puntano a brani o slot che non
+    # esistono più e non sarebbero ripristinabili: li scartiamo.
+    db.execute(delete(UndoState).where(UndoState.confettura_id == confettura_id))
+
+
+def _delete_slots(db: Session, slot_ids: list[int]) -> None:
+    if not slot_ids:
+        return
+    db.execute(delete(Assignment).where(Assignment.instrument_slot_id.in_(slot_ids)))
+    db.execute(delete(Application).where(Application.instrument_slot_id.in_(slot_ids)))
+    db.execute(delete(InstrumentSlot).where(InstrumentSlot.id.in_(slot_ids)))
+
+
+def delete_song(db: Session, song_id: int) -> None:
+    """Cancella definitivamente un brano con slot, candidature, assegnazioni e note."""
+    song = _get_song(db, song_id)
+    confettura_id = song.confettura_id
+    _delete_slots(db, _slot_ids_of_song(db, song_id))
+    db.execute(delete(ApplicationComment).where(ApplicationComment.song_id == song_id))
+    db.execute(delete(AdminPreference).where(AdminPreference.song_id == song_id))
+    db.execute(delete(FavoriteSong).where(FavoriteSong.song_id == song_id))
+    db.execute(delete(Song).where(Song.id == song_id))
+    _drop_undo_history(db, confettura_id)
+    db.commit()
+    db.expire_all()
+
+
+def delete_slot(db: Session, slot_id: int) -> None:
+    """Cancella definitivamente uno slot con candidature e assegnazione."""
+    _slot, song = _get_slot_and_song(db, slot_id)
+    confettura_id = song.confettura_id
+    _delete_slots(db, [slot_id])
+    _drop_undo_history(db, confettura_id)
+    db.commit()
+    db.expire_all()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -13,10 +13,12 @@ from app.models import (
     Application,
     Assignment,
     Confettura,
+    FavoriteSong,
     InstrumentSlot,
     Musician,
     Song,
     UndoState,
+    official_song,
 )
 from app.services.algorithm import AlgorithmResult, resolve_ties, run_algorithm
 
@@ -44,8 +46,10 @@ class AlgorithmSong:
 @dataclass(frozen=True)
 class AlgorithmMusician:
     musician_id: str
-    reliability: float
     preferred_song_ids: tuple[str, ...]
+    favorite_song_ids: tuple[str, ...]
+    max_songs: int | None
+    previous_load: int
     is_organizer: bool
     full_name: str
 
@@ -64,12 +68,62 @@ class AlgorithmData:
     existing_assignments: tuple[AlgorithmAssignment, ...]
 
 
+def _previous_loads(
+    db: Session, confettura_id: int, musicians: list[Musician]
+) -> dict[int, int]:
+    """Brani suonati da ciascuno nella Confettura precedente, per la rotazione (K8).
+
+    La persona si riconosce dall'utente collegato oppure, per i musicisti senza
+    utente (vecchi import CSV), dal nome completo senza maiuscole.
+    """
+    current = db.get(Confettura, confettura_id)
+    if current is None:
+        return {musician.id: 0 for musician in musicians}
+    previous = db.scalar(
+        select(Confettura)
+        .where(
+            Confettura.id != confettura_id,
+            (Confettura.event_date < current.event_date)
+            | (
+                (Confettura.event_date == current.event_date)
+                & (Confettura.id < confettura_id)
+            ),
+        )
+        .order_by(Confettura.event_date.desc(), Confettura.id.desc())
+        .limit(1)
+    )
+    if previous is None:
+        return {musician.id: 0 for musician in musicians}
+    rows = db.execute(
+        select(
+            Musician.site_user_id,
+            Musician.full_name,
+            func.count(func.distinct(Song.id)),
+        )
+        .join(Assignment, Assignment.musician_id == Musician.id)
+        .join(InstrumentSlot, InstrumentSlot.id == Assignment.instrument_slot_id)
+        .join(Song, Song.id == InstrumentSlot.song_id)
+        .where(Musician.confettura_id == previous.id, Song.is_hidden.is_(False))
+        .group_by(Musician.id)
+    ).all()
+    by_user = {user_id: count for user_id, _name, count in rows if user_id is not None}
+    by_name = {name.casefold(): count for _user_id, name, count in rows}
+    return {
+        musician.id: (
+            by_user[musician.site_user_id]
+            if musician.site_user_id in by_user
+            else by_name.get(musician.full_name.casefold(), 0)
+        )
+        for musician in musicians
+    }
+
+
 def load_algorithm_data(db: Session, confettura_id: int) -> AlgorithmData:
     """Carica e adatta i dati di una Confettura al modulo puro (ALG-4, ALG-7)."""
     songs = list(
         db.scalars(
             select(Song)
-            .where(Song.confettura_id == confettura_id)
+            .where(Song.confettura_id == confettura_id, official_song())
             .order_by(Song.position, Song.id)
         )
     )
@@ -112,6 +166,15 @@ def load_algorithm_data(db: Session, confettura_id: int) -> AlgorithmData:
             .order_by(AdminPreference.musician_id, AdminPreference.song_id)
         )
     )
+    favorites = list(
+        db.execute(
+            select(FavoriteSong.musician_id, FavoriteSong.song_id)
+            .join(Musician, Musician.id == FavoriteSong.musician_id)
+            .where(Musician.confettura_id == confettura_id)
+            .order_by(FavoriteSong.musician_id, FavoriteSong.song_id)
+        )
+    )
+    previous_loads = _previous_loads(db, confettura_id, musicians)
     assignments = list(
         db.execute(
             select(
@@ -134,6 +197,11 @@ def load_algorithm_data(db: Session, confettura_id: int) -> AlgorithmData:
     }
     for musician_id, song_id in preferences:
         preferences_by_musician[musician_id].append(str(song_id))
+    favorites_by_musician: dict[int, list[str]] = {
+        musician.id: [] for musician in musicians
+    }
+    for musician_id, song_id in favorites:
+        favorites_by_musician[musician_id].append(str(song_id))
     musician_id_set = {musician.id for musician in musicians}
     musician_ids_as_strings = {str(musician_id) for musician_id in musician_id_set}
     assignment_by_slot = {
@@ -195,8 +263,10 @@ def load_algorithm_data(db: Session, confettura_id: int) -> AlgorithmData:
         musicians={
             str(musician.id): AlgorithmMusician(
                 musician_id=str(musician.id),
-                reliability=musician.reliability,
                 preferred_song_ids=tuple(preferences_by_musician[musician.id]),
+                favorite_song_ids=tuple(favorites_by_musician[musician.id]),
+                max_songs=musician.max_songs,
+                previous_load=previous_loads[musician.id],
                 is_organizer=musician.is_organizer,
                 full_name=musician.full_name,
             )
@@ -252,6 +322,7 @@ def _assignment_snapshot(db: Session, confettura_id: int) -> str:
             Assignment.instrument_slot_id,
             Assignment.musician_id,
             Assignment.is_locked,
+            Assignment.reason,
         )
         .join(InstrumentSlot, InstrumentSlot.id == Assignment.instrument_slot_id)
         .join(Song, Song.id == InstrumentSlot.song_id)
@@ -264,8 +335,9 @@ def _assignment_snapshot(db: Session, confettura_id: int) -> str:
             "instrument_slot_id": slot_id,
             "musician_id": musician_id,
             "is_locked": is_locked,
+            "reason": reason,
         }
-        for assignment_id, slot_id, musician_id, is_locked in rows
+        for assignment_id, slot_id, musician_id, is_locked, reason in rows
     ]
     return json.dumps(
         {
@@ -361,16 +433,19 @@ def _replace_active_proposals(
                 .where(
                     Song.confettura_id == confettura_id,
                     Song.is_hidden.is_(False),
+                    official_song(),
                 )
             ),
             Assignment.is_locked.is_(False),
         )
     )
+    reasons = result.reasons or {}
     db.add_all(
         Assignment(
             instrument_slot_id=int(slot_id),
             musician_id=int(musician_id),
             is_locked=False,
+            reason=reasons.get(slot_id),
         )
         for slot_id, musician_id in result.assignments
     )
@@ -396,11 +471,8 @@ def resolve_ties_for_confettura(db: Session, confettura_id: int) -> AlgorithmRes
         raise LookupError("Confettura non trovata.")
 
     data = load_algorithm_data(db, confettura_id)
-    names = {
-        musician_id: musician.full_name
-        for musician_id, musician in data.musicians.items()
-    }
-    result = resolve_ties(data, names)
+    # Seme fisso per Confettura: il sorteggio è ripetibile a parità di dati.
+    result = resolve_ties(data, seed=f"confettura-{confettura_id}")
     if result.resolved_ties_count == 0:
         raise ValueError("Non ci sono pareggi da risolvere.")
 
@@ -454,7 +526,7 @@ def _parse_undo_snapshot(state_json: str) -> dict[str, list[dict[str, object]]]:
             not isinstance(item, dict)
             or type(item.get("instrument_slot_id")) is not int
             or type(item.get("musician_id")) is not int
-            or item.get("source") not in ("csv", "admin")
+            or item.get("source") not in ("csv", "admin", "form")
         ):
             raise ValueError("Lo stato Undo contiene una candidatura non valida.")
     if len(
@@ -637,6 +709,7 @@ def undo_last_operation(db: Session, confettura_id: int) -> UndoResult:
             instrument_slot_id=int(item["instrument_slot_id"]),
             musician_id=int(item["musician_id"]),
             is_locked=bool(item["is_locked"]),
+            reason=item["reason"] if isinstance(item.get("reason"), str) else None,
         )
         for item in snapshot_assignments
     )

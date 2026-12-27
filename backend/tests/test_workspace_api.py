@@ -60,14 +60,12 @@ def test_workspace_calculates_song_states_and_analytics_from_current_assignments
             confettura_id=confettura.id,
             full_name="Alfa",
             declared_instruments_raw="Basso, Voce",
-            reliability=5,
             admin_notes="",
         )
         beta = Musician(
             confettura_id=confettura.id,
             full_name="Beta",
             declared_instruments_raw="Basso",
-            reliability=5,
             suggested_song_limit=0,
             admin_notes="",
         )
@@ -75,21 +73,18 @@ def test_workspace_calculates_song_states_and_analytics_from_current_assignments
             confettura_id=confettura.id,
             full_name="Charlie",
             declared_instruments_raw="Chitarra",
-            reliability=7,
             admin_notes="",
         )
         delta = Musician(
             confettura_id=confettura.id,
             full_name="Delta",
             declared_instruments_raw="Chitarra",
-            reliability=9,
             admin_notes="",
         )
         organizer = Musician(
             confettura_id=confettura.id,
             full_name="Organizzatore",
             declared_instruments_raw="Chitarra",
-            reliability=5,
             is_organizer=True,
             admin_notes="",
         )
@@ -388,11 +383,12 @@ def test_workspace_calculates_song_states_and_analytics_from_current_assignments
         group["candidates"][0]["musician_name"]
         for group in guitar_suggestions["groups"]
     ] == [
-        "Delta",
+        # 01 §6: senza affidabilità, prima chi ha meno brani rispetto alla media.
         "Charlie",
+        "Delta",
     ]
-    assert guitar_suggestions["groups"][0]["candidates"][0]["warning"] is True
-    assert guitar_suggestions["groups"][1]["candidates"][0]["warning"] is False
+    assert guitar_suggestions["groups"][0]["candidates"][0]["warning"] is False
+    assert guitar_suggestions["groups"][1]["candidates"][0]["warning"] is True
 
 
 def test_workspace_reports_tied_slots_without_persisting_derived_data(
@@ -407,14 +403,12 @@ def test_workspace_reports_tied_slots_without_persisting_derived_data(
             confettura_id=confettura.id,
             full_name="Primo",
             declared_instruments_raw="Basso",
-            reliability=5,
             admin_notes="",
         )
         second = Musician(
             confettura_id=confettura.id,
             full_name="Secondo",
             declared_instruments_raw="Basso",
-            reliability=5,
             admin_notes="",
         )
         song = Song(

@@ -12,6 +12,7 @@ from app.models import (
     Application,
     Assignment,
     Confettura,
+    FavoriteSong,
     InstrumentSlot,
     Musician,
     Song,
@@ -58,14 +59,12 @@ def test_algorithm_run_saves_undo_replaces_proposals_and_preserves_locked_hidden
             confettura_id=confettura.id,
             full_name="Preferito",
             declared_instruments_raw="Basso",
-            reliability=5,
             admin_notes="",
         )
         previous = Musician(
             confettura_id=confettura.id,
             full_name="Precedente",
             declared_instruments_raw="Basso",
-            reliability=5,
             admin_notes="",
         )
         db.add_all([preferred, previous])
@@ -251,7 +250,6 @@ def test_algorithm_run_returns_ties_without_assigning(
                 confettura_id=confettura.id,
                 full_name=name,
                 declared_instruments_raw="Basso",
-                reliability=5,
                 admin_notes="",
             )
             for name in ("Uno", "Due")
@@ -307,7 +305,7 @@ def test_algorithm_run_returns_ties_without_assigning(
     assert payload["changed_count"] == 0
 
 
-def test_resolve_ties_uses_full_name_opt_in_and_can_be_undone(
+def test_resolve_ties_draws_opt_in_saves_reason_and_can_be_undone(
     algorithm_client: tuple[TestClient, sessionmaker[Session]],
 ) -> None:
     client, test_session = algorithm_client
@@ -321,14 +319,12 @@ def test_resolve_ties_uses_full_name_opt_in_and_can_be_undone(
             confettura_id=confettura.id,
             full_name="Zulu",
             declared_instruments_raw="Basso",
-            reliability=5,
             admin_notes="",
         )
         alfa = Musician(
             confettura_id=confettura.id,
             full_name="alfa",
             declared_instruments_raw="Basso",
-            reliability=5,
             admin_notes="",
         )
         song = Song(
@@ -371,13 +367,16 @@ def test_resolve_ties_uses_full_name_opt_in_and_can_be_undone(
         db.commit()
         confettura_id = confettura.id
         slot_id = slot.id
-        alfa_id = alfa.id
+        candidate_ids = {alfa.id, zulu.id}
 
     resolved = client.post(f"/api/confetture/{confettura_id}/algorithm/resolve-ties")
 
     assert resolved.status_code == 200
     payload = resolved.json()
-    assert payload["assignments"] == [{"slot_id": slot_id, "musician_id": alfa_id}]
+    [proposal] = payload["assignments"]
+    assert proposal["slot_id"] == slot_id
+    assert proposal["musician_id"] in candidate_ids
+    winner_id = proposal["musician_id"]
     assert payload["slots_to_decide"] == []
     assert payload["resolved_ties_count"] == 1
     assert payload["changed_count"] == 1
@@ -386,8 +385,9 @@ def test_resolve_ties_uses_full_name_opt_in_and_can_be_undone(
             select(Assignment).where(Assignment.instrument_slot_id == slot_id)
         )
         assert assignment is not None
-        assert assignment.musician_id == alfa_id
+        assert assignment.musician_id == winner_id
         assert assignment.is_locked is False
+        assert assignment.reason == "Pareggio perfetto risolto con sorteggio."
         undo_state = db.scalar(
             select(UndoState).where(
                 UndoState.confettura_id == confettura_id,
@@ -431,14 +431,12 @@ def test_undo_restores_exact_assignments_and_lock_flags(
             confettura_id=confettura.id,
             full_name="Candidata",
             declared_instruments_raw="Basso",
-            reliability=5,
             admin_notes="",
         )
         musician_b = Musician(
             confettura_id=confettura.id,
             full_name="Assegnato",
             declared_instruments_raw="Basso",
-            reliability=5,
             admin_notes="",
         )
         song = Song(
@@ -589,3 +587,133 @@ def test_algorithm_run_returns_not_found_for_unknown_confettura(
     response = client.post("/api/confetture/999/algorithm/run")
 
     assert response.status_code == 404
+
+
+def test_algorithm_saves_reasons_uses_favorites_max_and_previous_confettura(
+    algorithm_client: tuple[TestClient, sessionmaker[Session]],
+) -> None:
+    client, test_session = algorithm_client
+    with test_session() as db:
+        previous = Confettura(name="Precedente", event_date=date(2026, 9, 1))
+        current = Confettura(name="Attuale", event_date=date(2026, 10, 1))
+        db.add_all([previous, current])
+        db.flush()
+
+        def song(confettura_id: int, title: str, position: int) -> Song:
+            return Song(
+                confettura_id=confettura_id,
+                title=title,
+                position=position,
+                public_notes="",
+                admin_notes="",
+                almost_rule="auto",
+                is_hidden=False,
+                is_admin_validated=False,
+            )
+
+        def slot(song_id: int, name: str) -> InstrumentSlot:
+            return InstrumentSlot(
+                song_id=song_id,
+                display_name=name,
+                family=name,
+                is_vocal=False,
+                is_required=True,
+                position=1,
+                admin_notes="",
+            )
+
+        def musician(confettura_id: int, name: str, **extra) -> Musician:
+            return Musician(
+                confettura_id=confettura_id,
+                full_name=name,
+                declared_instruments_raw="Basso",
+                admin_notes="",
+                **extra,
+            )
+
+        # Nella Confettura precedente "Anna" ha suonato due brani, "Bruno" nessuno.
+        old_songs = [song(previous.id, f"Vecchio {i}", i) for i in range(2)]
+        old_anna = musician(previous.id, "Anna")
+        db.add_all([*old_songs, old_anna])
+        db.flush()
+        old_slots = [slot(item.id, "Basso") for item in old_songs]
+        db.add_all(old_slots)
+        db.flush()
+        db.add_all(
+            Assignment(instrument_slot_id=item.id, musician_id=old_anna.id)
+            for item in old_slots
+        )
+
+        rotation_song = song(current.id, "Rotazione", 1)
+        favorite_song = song(current.id, "Ci tengo", 2)
+        max_song = song(current.id, "Massimo", 3)
+        anna = musician(current.id, "anna")
+        bruno = musician(current.id, "Bruno")
+        carla = musician(current.id, "Carla", max_songs=1)
+        dario = musician(current.id, "Dario")
+        db.add_all([rotation_song, favorite_song, max_song, anna, bruno, carla, dario])
+        db.flush()
+        rotation_slot = slot(rotation_song.id, "Basso")
+        favorite_slot = slot(favorite_song.id, "Chitarra")
+        max_slot = slot(max_song.id, "Tastiere")
+        db.add_all([rotation_slot, favorite_slot, max_slot])
+        db.flush()
+        db.add_all(
+            [
+                Application(
+                    musician_id=anna.id,
+                    instrument_slot_id=rotation_slot.id,
+                    source="form",
+                ),
+                Application(
+                    musician_id=bruno.id,
+                    instrument_slot_id=rotation_slot.id,
+                    source="form",
+                ),
+                Application(
+                    musician_id=carla.id,
+                    instrument_slot_id=favorite_slot.id,
+                    source="form",
+                ),
+                Application(
+                    musician_id=dario.id,
+                    instrument_slot_id=favorite_slot.id,
+                    source="form",
+                ),
+                FavoriteSong(musician_id=dario.id, song_id=favorite_song.id),
+            ]
+        )
+        db.commit()
+        ids = {
+            "current": current.id,
+            "rotation": rotation_slot.id,
+            "favorite": favorite_slot.id,
+            "bruno": bruno.id,
+            "dario": dario.id,
+        }
+
+    response = client.post(f"/api/confetture/{ids['current']}/algorithm/run")
+    assert response.status_code == 200
+
+    with test_session() as db:
+        saved = {
+            row.instrument_slot_id: (row.musician_id, row.reason)
+            for row in db.scalars(select(Assignment)).all()
+        }
+    assert saved[ids["rotation"]] == (
+        ids["bruno"],
+        "Ha suonato meno nella Confettura precedente: 0 contro 2 brani.",
+    )
+    assert saved[ids["favorite"]] == (
+        ids["dario"],
+        "Ha segnato «Ci tengo» su questo brano.",
+    )
+
+    workspace = client.get(f"/api/confetture/{ids['current']}/workspace").json()
+    reasons = {
+        slot_read["id"]: slot_read["assignment"]["reason"]
+        for song_read in workspace["songs"]
+        for slot_read in song_read["slots"]
+        if slot_read["assignment"]
+    }
+    assert reasons[ids["favorite"]] == "Ha segnato «Ci tengo» su questo brano."

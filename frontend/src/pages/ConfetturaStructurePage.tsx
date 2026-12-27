@@ -3,13 +3,19 @@ import {
   ArrowLeft,
   FileUp,
   ListChecks,
-  Plus,
   SquareCheckBig,
   Trash2,
+  X,
 } from 'lucide-react'
 import { type ChangeEvent, type FormEvent, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import {
+  DeleteConfirmDialog,
+  type DeleteTarget,
+} from '@/components/delete-confirm-dialog'
+import { NotificationBell } from '@/components/notification-bell'
+import { SlotBuilder } from '@/components/slot-builder'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -22,19 +28,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ApiError, apiFetch } from '@/lib/api'
 import type { components } from '@/lib/api-types'
+import type { SlotDraft } from '@/lib/slot-presets'
 
 type FormStructure = components['schemas']['FormStructure']
 type FormItem = components['schemas']['FormItem']
 type StructureState = components['schemas']['StructureStateRead']
 type StructureImport = components['schemas']['StructureImport']
 type ManualSongCreate = components['schemas']['ManualSongCreate']
-type ManualSlotCreate = components['schemas']['ManualSlotCreate']
 type Confettura =
   components['schemas']['ConfetturaRead']
-
-const emptySlot: ManualSlotCreate = {
-  display_name: '',
-}
 
 function isFormItem(value: unknown): value is FormItem {
   if (typeof value !== 'object' || value === null) return false
@@ -78,9 +80,8 @@ export function ConfetturaStructurePage() {
   const [fileError, setFileError] = useState<string | null>(null)
   const [manualTitle, setManualTitle] = useState('')
   const [manualNotes, setManualNotes] = useState('')
-  const [manualSlots, setManualSlots] = useState<ManualSlotCreate[]>([
-    { ...emptySlot },
-  ])
+  const [manualSlots, setManualSlots] = useState<SlotDraft[]>([])
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null)
 
   const confettura = useQuery({
     queryKey: ['confettura', confetturaId],
@@ -139,7 +140,7 @@ export function ConfetturaStructurePage() {
       })
       setManualTitle('')
       setManualNotes('')
-      setManualSlots([{ ...emptySlot }])
+      setManualSlots([])
       toast.success('Brano creato.')
     },
   })
@@ -185,19 +186,14 @@ export function ConfetturaStructurePage() {
       notes: manualNotes.trim(),
       tonality: null,
       public_notes: '',
-      slots: manualSlots.map((slot) => ({
-        ...slot,
-        display_name: slot.display_name.trim(),
-      })),
+      slots: manualSlots
+        .filter((slot) => slot.display_name.trim())
+        .map((slot) => ({
+          display_name: slot.display_name.trim(),
+          family: slot.family,
+          is_required: slot.is_required,
+        })),
     })
-  }
-
-  function updateSlot(index: number, updates: Partial<ManualSlotCreate>) {
-    setManualSlots((slots) =>
-      slots.map((slot, slotIndex) =>
-        slotIndex === index ? { ...slot, ...updates } : slot,
-      ),
-    )
   }
 
   if (!isValidId) {
@@ -229,13 +225,14 @@ export function ConfetturaStructurePage() {
   return (
     <main className="min-h-svh bg-muted/30">
       <header className="border-b bg-background">
-        <div className="mx-auto flex h-16 max-w-5xl items-center px-5 sm:px-8">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 sm:px-8">
           <Button asChild variant="ghost">
-            <Link to="/">
+            <Link to="/admin">
               <ArrowLeft aria-hidden="true" />
               Confetture
             </Link>
           </Button>
+          <NotificationBell />
         </div>
       </header>
 
@@ -259,7 +256,8 @@ export function ConfetturaStructurePage() {
             <CardHeader>
               <CardTitle>Brani della Confettura</CardTitle>
               <CardDescription>
-                {state.data.songs.length} brani ·{' '}
+                {state.data.songs.length}{' '}
+                {state.data.songs.length === 1 ? 'brano' : 'brani'} ·{' '}
                 {state.data.songs.reduce(
                   (total, song) => total + song.slots.length,
                   0,
@@ -271,7 +269,22 @@ export function ConfetturaStructurePage() {
               <ul className="divide-y">
                 {state.data.songs.map((song) => (
                   <li className="py-4 first:pt-0 last:pb-0" key={song.id}>
-                    <h3 className="font-medium">{song.title}</h3>
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="font-medium">{song.title}</h3>
+                      <Button
+                        aria-label={`Cancella ${song.title}`}
+                        className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() =>
+                          setDeleteTarget({ kind: 'song', id: song.id, title: song.title })
+                        }
+                        size="icon-sm"
+                        title="Cancella brano"
+                        type="button"
+                        variant="outline"
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </div>
                     {song.admin_notes && (
                       <p className="mt-1 text-sm text-muted-foreground">
                         {song.admin_notes}
@@ -280,11 +293,27 @@ export function ConfetturaStructurePage() {
                     <ul className="mt-2 flex flex-wrap gap-2">
                       {song.slots.map((slot) => (
                         <li
-                          className="rounded-full bg-muted px-2.5 py-1 text-xs"
+                          className="inline-flex items-center gap-1 rounded-full bg-muted py-1 pr-1 pl-2.5 text-xs"
                           key={slot.id}
                         >
                           {slot.display_name}
                           {!slot.is_required && ' · facoltativo'}
+                          <button
+                            aria-label={`Cancella lo slot ${slot.display_name} di ${song.title}`}
+                            className="grid size-4 place-items-center rounded-full text-muted-foreground transition hover:bg-destructive/15 hover:text-destructive"
+                            onClick={() =>
+                              setDeleteTarget({
+                                kind: 'slot',
+                                id: slot.id,
+                                title: slot.display_name,
+                                songTitle: song.title,
+                              })
+                            }
+                            title="Cancella slot"
+                            type="button"
+                          >
+                            <X aria-hidden="true" className="size-3" />
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -295,9 +324,27 @@ export function ConfetturaStructurePage() {
           </Card>
         )}
 
+        <DeleteConfirmDialog
+          onClose={() => setDeleteTarget(null)}
+          onDeleted={async () => {
+            await Promise.all([
+              queryClient.invalidateQueries({
+                queryKey: ['confettura-structure', confetturaId],
+              }),
+              queryClient.invalidateQueries({
+                queryKey: ['confettura-workspace', confetturaId],
+              }),
+              queryClient.invalidateQueries({
+                queryKey: ['confettura-families', confetturaId],
+              }),
+            ])
+          }}
+          target={deleteTarget}
+        />
+
         {state.data.songs.length > 0 && (
           <Button asChild>
-            <Link to={`/confetture/${confetturaId}/families`}>
+            <Link to={`/admin/confetture/${confetturaId}/families`}>
               <ListChecks aria-hidden="true" />
               Rivedi famiglie e slot
             </Link>
@@ -437,9 +484,10 @@ export function ConfetturaStructurePage() {
                     : 'Crea brani manualmente'}
                 </CardTitle>
                 <CardDescription>
-                  Inserisci titolo, note amministrative e i nomi degli slot.
-                  Famiglie, vocalità e obbligatorietà saranno proposte e
-                  revisionate nella tabella successiva.
+                  Inserisci titolo, note amministrative e gli slot, partendo dagli
+                  strumenti suggeriti. Per ogni slot scegli se è obbligatorio e
+                  l’ordine nel brano; vocalità e famiglie si rivedono nella tabella
+                  successiva.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -468,51 +516,11 @@ export function ConfetturaStructurePage() {
                   </div>
                   <fieldset className="space-y-3">
                     <legend className="text-sm font-medium">Slot</legend>
-                    {manualSlots.map((slot, index) => (
-                      <div
-                        className="grid gap-3 rounded-lg border p-4 md:grid-cols-[1fr_auto]"
-                        key={index}
-                      >
-                        <div className="space-y-2">
-                          <Label htmlFor={`slot-name-${index}`}>Nome</Label>
-                          <Input
-                            id={`slot-name-${index}`}
-                            maxLength={500}
-                            onChange={(event) =>
-                              updateSlot(index, {
-                                display_name: event.target.value,
-                              })
-                            }
-                            required
-                            value={slot.display_name}
-                          />
-                        </div>
-                        <Button
-                          aria-label={`Rimuovi slot ${index + 1}`}
-                          disabled={manualSlots.length === 1}
-                          onClick={() =>
-                            setManualSlots((slots) =>
-                              slots.filter((_, slotIndex) => slotIndex !== index),
-                            )
-                          }
-                          size="icon"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Trash2 aria-hidden="true" />
-                        </Button>
-                      </div>
-                    ))}
-                    <Button
-                      onClick={() =>
-                        setManualSlots((slots) => [...slots, { ...emptySlot }])
-                      }
-                      type="button"
-                      variant="outline"
-                    >
-                      <Plus aria-hidden="true" />
-                      Aggiungi slot
-                    </Button>
+                    <SlotBuilder
+                      idPrefix="manual-slot"
+                      onChange={setManualSlots}
+                      rows={manualSlots}
+                    />
                   </fieldset>
                   {createManualSong.error && (
                     <p className="text-sm text-destructive" role="alert">
@@ -554,7 +562,7 @@ function MessageCard({ message }: { message: string }) {
         <CardDescription>{message}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Button onClick={() => navigate('/')} variant="outline">
+        <Button onClick={() => navigate('/admin')} variant="outline">
           <ArrowLeft aria-hidden="true" />
           Torna alle Confetture
         </Button>

@@ -12,6 +12,7 @@ from app.models import (
     Musician,
     PublishedSnapshot,
     Song,
+    official_song,
 )
 from app.schemas.publishing import (
     PublishedSnapshotContentRead,
@@ -31,6 +32,7 @@ def _snapshot_content(
             .where(
                 Song.confettura_id == confettura.id,
                 Song.is_hidden.is_(False),
+                official_song(),
             )
             .order_by(Song.position, Song.id)
         )

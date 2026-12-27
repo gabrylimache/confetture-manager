@@ -7,13 +7,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import (
+    AdminPreference,
     Application,
+    ApplicationComment,
     Assignment,
     Confettura,
     InstrumentSlot,
     Musician,
     PublishedSnapshot,
     Song,
+    UndoState,
     User,
 )
 from app.routers.auth import password_hasher
@@ -1054,3 +1057,249 @@ def test_song_reordering_is_confettura_scoped_and_undoable(
         ids["song"],
         second_song_id,
     ]
+
+
+def test_slot_delete_reports_impact_and_removes_slot_applications_and_assignment(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, test_session, ids = workspace_edit_client
+    assert (
+        client.post(
+            "/api/assignments",
+            json={"instrument_slot_id": ids["bass"], "musician_id": ids["second"]},
+        ).status_code
+        == 201
+    )
+
+    impact = client.get(f"/api/slots/{ids['bass']}/delete-impact")
+    assert impact.status_code == 200
+    assert impact.json() == {
+        "slots": 1,
+        "applications": 2,
+        "assignments": 1,
+        "notes": 0,
+        "preferences": 0,
+    }
+
+    assert client.delete(f"/api/slots/{ids['bass']}").status_code == 204
+
+    with test_session() as db:
+        assert db.get(InstrumentSlot, ids["bass"]) is None
+        assert db.get(InstrumentSlot, ids["guitar"]) is not None
+        remaining = db.scalars(select(Application.instrument_slot_id)).all()
+        assert ids["bass"] not in remaining
+        assert ids["guitar"] in remaining
+        assert db.scalars(select(Assignment)).all() == []
+        assert db.get(Musician, ids["second"]) is not None
+        # Gli undo precedenti non sono più ripristinabili e vengono scartati.
+        assert (
+            db.scalars(
+                select(UndoState).where(UndoState.confettura_id == ids["confettura"])
+            ).all()
+            == []
+        )
+    assert client.delete(f"/api/slots/{ids['bass']}").status_code == 404
+    assert client.get(f"/api/slots/{ids['bass']}/delete-impact").status_code == 404
+
+
+def test_song_delete_removes_song_with_slots_notes_and_preferences_only(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, test_session, ids = workspace_edit_client
+    with test_session() as db:
+        db.add(
+            ApplicationComment(
+                musician_id=ids["first"], song_id=ids["song"], text="Nota di prova"
+            )
+        )
+        db.add(AdminPreference(musician_id=ids["first"], song_id=ids["song"]))
+        db.add(
+            Assignment(instrument_slot_id=ids["guitar"], musician_id=ids["first"])
+        )
+        db.commit()
+
+    impact = client.get(f"/api/songs/{ids['song']}/delete-impact")
+    assert impact.status_code == 200
+    assert impact.json() == {
+        "slots": 2,
+        "applications": 3,
+        "assignments": 1,
+        "notes": 1,
+        "preferences": 1,
+    }
+
+    assert client.delete(f"/api/songs/{ids['song']}").status_code == 204
+
+    with test_session() as db:
+        assert db.get(Song, ids["song"]) is None
+        assert db.scalars(
+            select(InstrumentSlot.id).where(InstrumentSlot.song_id == ids["song"])
+        ).all() == []
+        assert db.scalars(select(Application.instrument_slot_id)).all() == [
+            ids["other_slot"]
+        ]
+        assert db.scalars(select(ApplicationComment)).all() == []
+        assert db.scalars(select(AdminPreference)).all() == []
+        assert db.scalars(select(Assignment)).all() == []
+        assert db.get(Song, ids["other_song"]) is not None
+        assert db.get(Musician, ids["first"]) is not None
+
+    workspace = client.get(f"/api/confetture/{ids['confettura']}/workspace")
+    assert workspace.status_code == 200
+    assert workspace.json()["songs"] == []
+    assert client.delete(f"/api/songs/{ids['song']}").status_code == 404
+
+
+def test_delete_endpoints_require_authentication(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, test_session, ids = workspace_edit_client
+    assert client.post("/api/auth/logout").status_code == 204
+
+    assert client.delete(f"/api/songs/{ids['song']}").status_code == 401
+    assert client.delete(f"/api/slots/{ids['bass']}").status_code == 401
+    assert client.get(f"/api/songs/{ids['song']}/delete-impact").status_code == 401
+    with test_session() as db:
+        assert db.get(Song, ids["song"]) is not None
+        assert db.get(InstrumentSlot, ids["bass"]) is not None
+
+
+def test_batch_slots_are_appended_with_family_in_one_undo_step(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, test_session, ids = workspace_edit_client
+    response = client.post(
+        f"/api/songs/{ids['song']}/slots/batch",
+        json={
+            "slots": [
+                {"display_name": "Chitarra 1", "family": "Chitarra"},
+                {"display_name": "Elettrica", "family": "Chitarra"},
+                {"display_name": "Cori"},
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+    assert [
+        (slot["display_name"], slot["family"], slot["is_vocal"], slot["position"])
+        for slot in response.json()
+    ] == [
+        ("Chitarra 1", "Chitarra", False, 2),
+        ("Elettrica", "Chitarra", False, 3),
+        ("Cori", "Cori", True, 4),
+    ]
+
+    # Rinominare lo slot non cambia la famiglia scelta.
+    renamed_id = response.json()[1]["id"]
+    assert (
+        client.patch(
+            f"/api/slots/{renamed_id}", json={"display_name": "Ukulele"}
+        ).status_code
+        == 200
+    )
+    with test_session() as db:
+        assert db.get(InstrumentSlot, renamed_id).family == "Chitarra"
+
+    # Annullo la rinomina e poi, con un solo passo, tutti e tre gli slot.
+    assert client.post(f"/api/confetture/{ids['confettura']}/undo").status_code == 200
+    assert client.post(f"/api/confetture/{ids['confettura']}/undo").status_code == 200
+    with test_session() as db:
+        names = db.scalars(
+            select(InstrumentSlot.display_name)
+            .where(InstrumentSlot.song_id == ids["song"])
+            .order_by(InstrumentSlot.position)
+        ).all()
+    assert names == ["Basso", "Chitarra"]
+
+
+def test_batch_slots_reject_empty_list_and_unknown_song(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, _test_session, ids = workspace_edit_client
+    assert (
+        client.post(
+            f"/api/songs/{ids['song']}/slots/batch", json={"slots": []}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/songs/999999/slots/batch",
+            json={"slots": [{"display_name": "Basso"}]},
+        ).status_code
+        == 404
+    )
+
+
+def test_batch_slots_respect_explicit_required_flag(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, _test_session, ids = workspace_edit_client
+    response = client.post(
+        f"/api/songs/{ids['song']}/slots/batch",
+        json={
+            "slots": [
+                {"display_name": "Sax", "family": "Sax", "is_required": False},
+                {"display_name": "Cori", "family": "Cori"},
+            ]
+        },
+    )
+    assert response.status_code == 201
+    assert [
+        (slot["display_name"], slot["is_required"]) for slot in response.json()
+    ] == [("Sax", False), ("Cori", True)]
+
+
+def test_unassign_keeps_application_rejects_locked_and_is_undoable(
+    workspace_edit_client: tuple[
+        TestClient, sessionmaker[Session], dict[str, int]
+    ],
+) -> None:
+    client, test_session, ids = workspace_edit_client
+    assigned = client.post(
+        "/api/assignments",
+        json={"instrument_slot_id": ids["bass"], "musician_id": ids["first"]},
+    )
+    assignment_id = assigned.json()["id"]
+
+    client.post(f"/api/assignments/{assignment_id}/lock")
+    locked = client.delete(f"/api/assignments/{assignment_id}")
+    assert locked.status_code == 409
+    assert "sbloccala" in locked.json()["detail"]
+    client.post(f"/api/assignments/{assignment_id}/unlock")
+
+    removed = client.delete(f"/api/assignments/{assignment_id}")
+    assert removed.status_code == 204
+    with test_session() as db:
+        assert db.scalar(select(Assignment)) is None
+        # La candidatura resta.
+        assert db.scalar(
+            select(Application).where(
+                Application.instrument_slot_id == ids["bass"],
+                Application.musician_id == ids["first"],
+            )
+        )
+
+    assert client.delete(f"/api/assignments/{assignment_id}").status_code == 404
+
+    undone = client.post(f"/api/confetture/{ids['confettura']}/undo")
+    assert undone.status_code == 200
+    assert undone.json()["action_type"] == "unassign"
+    with test_session() as db:
+        restored = db.scalars(select(Assignment)).one()
+        assert (restored.instrument_slot_id, restored.musician_id) == (
+            ids["bass"],
+            ids["first"],
+        )

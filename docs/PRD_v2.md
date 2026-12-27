@@ -171,6 +171,8 @@ Un nome nuovo non presente altrove è solo una segnalazione. Quando si elimina d
 
 ## 9. Affidabilità e parametri del musicista
 
+> **Superato il 2026-12-26:** REL-1, REL-2 e REL-3 sono stati rimossi (l'affidabilità non esiste più). Al loro posto: massimo di brani e «Ci tengo» dichiarati dal musicista, rotazione e sorteggio riproducibile. Vale `docs/01-algoritmo.md` (revisione 2026-12-26). REL-4 resta.
+
 - **REL-1** Punteggio **manuale** dell'admin, per musicista e per Confettura; scala **0–10, default 5**; mai ereditato; mai calcolato; visibile solo all'admin; modificabile sempre; senza motivazione.
 - **REL-2** Usata per: ordinare le proposte extra; come **ultimo** criterio nelle scelte tra candidati.
 - **REL-3** Un'affidabilità bassa **non esclude** un candidato: se è l'unico, viene assegnato.

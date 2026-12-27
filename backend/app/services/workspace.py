@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from datetime import UTC
 from statistics import mean
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+
+from app.models.domain import PROPOSAL_PENDING
 
 from app.models import (
     Application,
@@ -17,6 +20,7 @@ from app.models import (
     Musician,
     PublishedSnapshot,
     Song,
+    official_song,
 )
 from app.schemas.workspace import (
     WorkspaceAssignmentRead,
@@ -30,6 +34,8 @@ from app.schemas.workspace import (
     WorkspaceFamilyAnalyticsRead,
     WorkspaceMusicianRead,
     WorkspaceMusicianSummaryRead,
+    WorkspaceProposalRead,
+    WorkspaceProposalSlotRead,
     WorkspaceRead,
     WorkspaceSlotDecisionRead,
     WorkspaceSlotRead,
@@ -117,9 +123,8 @@ def _suggestion_groups(
                 continue
             candidates[musician_id] = musician
 
-    grouped: dict[tuple[int, float], list[WorkspaceExtraCandidateRead]] = defaultdict(
-        list
-    )
+    # 01 §6: senza affidabilità si ordina solo per carico rispetto alla media.
+    grouped: dict[float, list[WorkspaceExtraCandidateRead]] = defaultdict(list)
     for musician_id, musician in candidates.items():
         load = musician_loads[musician_id]
         delta = load - family_average
@@ -127,13 +132,10 @@ def _suggestion_groups(
             musician.suggested_song_limit is not None
             and load > musician.suggested_song_limit
         )
-        band = round(musician.reliability)
-        grouped[(band, delta)].append(
+        grouped[delta].append(
             WorkspaceExtraCandidateRead(
                 musician_id=musician_id,
                 musician_name=musician.full_name,
-                reliability=musician.reliability,
-                reliability_band=band,
                 load=load,
                 family_average_load=family_average,
                 load_delta=delta,
@@ -143,17 +145,16 @@ def _suggestion_groups(
 
     return [
         WorkspaceExtraGroupRead(
-            reliability_band=band,
             load_delta=delta,
             candidates=sorted(
-                grouped[(band, delta)],
+                grouped[delta],
                 key=lambda candidate: (
                     candidate.musician_name.casefold(),
                     candidate.musician_name,
                 ),
             ),
         )
-        for band, delta in sorted(grouped, key=lambda key: (-key[0], key[1]))
+        for delta in sorted(grouped)
     ]
 
 
@@ -166,7 +167,7 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
     songs = list(
         db.scalars(
             select(Song)
-            .where(Song.confettura_id == confettura_id)
+            .where(Song.confettura_id == confettura_id, official_song())
             .order_by(Song.position, Song.id)
         )
     )
@@ -212,6 +213,7 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
                     Assignment.instrument_slot_id,
                     Assignment.musician_id,
                     Assignment.is_locked,
+                    Assignment.reason,
                 )
                 .join(
                     InstrumentSlot, InstrumentSlot.id == Assignment.instrument_slot_id
@@ -253,12 +255,13 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
             instrument_slot_id=slot_id,
             musician_id=musician_id,
             is_locked=is_locked,
+            reason=reason,
         )
-        for assignment_id, slot_id, musician_id, is_locked in assignment_rows
+        for assignment_id, slot_id, musician_id, is_locked, reason in assignment_rows
     }
     if any(
         musician_id not in musicians_by_id
-        for _assignment_id, _slot_id, musician_id, _is_locked in assignment_rows
+        for _assignment_id, _slot_id, musician_id, _is_locked, _reason in assignment_rows
     ):
         raise ValueError("Un'assegnazione non appartiene alla Confettura.")
 
@@ -377,7 +380,7 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
                 email=musician.email,
                 declared_instruments_raw=musician.declared_instruments_raw,
                 admin_notes=musician.admin_notes,
-                reliability=musician.reliability,
+                max_songs=musician.max_songs,
                 suggested_song_limit=musician.suggested_song_limit,
                 is_organizer=musician.is_organizer,
                 load=load,
@@ -544,6 +547,7 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
                             musician_id=assigned_musician.id,
                             musician_name=assigned_musician.full_name,
                             is_locked=assignment.is_locked,
+                            reason=assignment.reason,
                         )
                         if assignment is not None and assigned_musician is not None
                         else None
@@ -603,4 +607,69 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
         slots_to_decide=slots_to_decide,
         critical=critical_reads,
         extra_suggestions=extra_suggestions,
+        proposals=_pending_proposals(db, confettura_id),
     )
+
+
+def _pending_proposals(db: Session, confettura_id: int) -> list[WorkspaceProposalRead]:
+    songs = list(
+        db.scalars(
+            select(Song)
+            .where(
+                Song.confettura_id == confettura_id,
+                Song.proposal_status == PROPOSAL_PENDING,
+            )
+            .order_by(Song.created_at, Song.id)
+        )
+    )
+    if not songs:
+        return []
+    slots = list(
+        db.scalars(
+            select(InstrumentSlot)
+            .where(InstrumentSlot.song_id.in_([song.id for song in songs]))
+            .order_by(InstrumentSlot.position, InstrumentSlot.id)
+        )
+    )
+    names = dict(
+        db.execute(
+            select(Musician.id, Musician.full_name).where(
+                Musician.confettura_id == confettura_id
+            )
+        ).all()
+    )
+    candidates: dict[int, list[str]] = defaultdict(list)
+    if slots:
+        for slot_id, musician_id in db.execute(
+            select(Application.instrument_slot_id, Application.musician_id).where(
+                Application.instrument_slot_id.in_([slot.id for slot in slots])
+            )
+        ):
+            candidates[slot_id].append(names[musician_id])
+    slots_by_song: dict[int, list[WorkspaceProposalSlotRead]] = defaultdict(list)
+    for slot in slots:
+        slots_by_song[slot.song_id].append(
+            WorkspaceProposalSlotRead(
+                id=slot.id,
+                display_name=slot.display_name,
+                family=slot.family,
+                candidates=sorted(candidates[slot.id], key=str.casefold),
+            )
+        )
+    return [
+        WorkspaceProposalRead(
+            id=song.id,
+            title=song.title,
+            link=song.link,
+            public_notes=song.public_notes,
+            proposed_by=names.get(song.proposed_by_musician_id or 0),
+            # SQLite restituisce l'ora UTC senza fuso: la rendo esplicita.
+            created_at=(
+                song.created_at.replace(tzinfo=UTC)
+                if song.created_at.tzinfo is None
+                else song.created_at
+            ),
+            slots=slots_by_song[song.id],
+        )
+        for song in songs
+    ]

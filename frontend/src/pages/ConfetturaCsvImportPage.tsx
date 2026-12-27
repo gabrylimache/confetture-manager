@@ -286,7 +286,7 @@ export function ConfetturaCsvImportPage() {
       <header className="border-b bg-background">
         <div className="mx-auto flex h-16 max-w-6xl items-center px-5 sm:px-8">
           <Button asChild variant="ghost">
-            <Link to={`/confetture/${confetturaId}/families`}>
+            <Link to={`/admin/confetture/${confetturaId}/families`}>
               <ArrowLeft aria-hidden="true" />
               Famiglie e slot
             </Link>
@@ -792,7 +792,7 @@ function CsvMessage({
           </Button>
         )}
         <Button asChild variant="outline">
-          <Link to="/">
+          <Link to="/admin">
             <ArrowLeft aria-hidden="true" />
             Torna alle Confetture
           </Link>
