@@ -92,11 +92,15 @@ class ManualSlotCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     display_name: str = Field(min_length=1, max_length=500)
+    family: str | None = Field(default=None, min_length=1, max_length=100)
+    is_required: bool | None = None
 
     @model_validator(mode="after")
     def validate_text(self) -> Self:
         if not self.display_name.strip():
             raise ValueError("Il nome dello slot è obbligatorio.")
+        if self.family is not None:
+            self.family = self.family.strip() or None
         return self
 
 

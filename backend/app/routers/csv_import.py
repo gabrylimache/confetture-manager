@@ -17,6 +17,7 @@ from app.models import (
     InstrumentSlot,
     Musician,
     Song,
+    official_song,
 )
 from app.schemas.csv_import import (
     CsvCellRepairRead,
@@ -62,7 +63,7 @@ def _get_import(db: Session, confettura_id: int) -> Import | None:
 def _get_songs(db: Session, confettura_id: int) -> list[SongCsvOptions]:
     songs = db.scalars(
         select(Song)
-        .where(Song.confettura_id == confettura_id)
+        .where(Song.confettura_id == confettura_id, official_song())
         .order_by(Song.position, Song.id)
     ).all()
     result = []

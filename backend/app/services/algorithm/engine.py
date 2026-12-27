@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
-from .ranking import RankedMusician, top_candidates
+from .ranking import RankedMusician, decision_reason, top_candidates
 
 
 class SlotInput(Protocol):
@@ -70,6 +71,8 @@ class AlgorithmResult:
     critical: tuple[CriticalIssue, ...]
     changed_count: int
     resolved_ties_count: int = 0
+    # Motivo in una riga per ogni proposta, per slot_id (§4, "perché").
+    reasons: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -205,7 +208,7 @@ def _candidate_rankings(
     alternatives: dict[str, int],
     floor: int,
 ) -> list[str]:
-    """Applica l'unica funzione condivisa delle chiavi K1–K6 (ALG-2)."""
+    """Applica l'unica funzione condivisa delle chiavi K1–K8 (ALG-2)."""
     return top_candidates(
         candidates,
         musicians,
@@ -266,6 +269,7 @@ def run_algorithm(data: AlgorithmInput, floor: int = 3) -> AlgorithmResult:
             raise ValueError(f"Slot bloccato sconosciuto: {slot_id}")
 
     assignments = dict(locked_assignments)
+    reasons: dict[str, str] = {}
     double_role_slots: dict[str, tuple[str, ...]] = {}
 
     # Fase 1: assegna i candidati unici, iterando dopo ogni aggiornamento.
@@ -298,6 +302,7 @@ def run_algorithm(data: AlgorithmInput, floor: int = 3) -> AlgorithmResult:
             break
         for slot, musician_id in new_assignments:
             assignments[slot.slot_id] = musician_id
+            reasons[slot.slot_id] = "Unico candidato disponibile."
 
     # Fase 2: risolve i contesi, rinviando i pareggi finché il carico può cambiare.
     pending = [
@@ -315,6 +320,7 @@ def run_algorithm(data: AlgorithmInput, floor: int = 3) -> AlgorithmResult:
                 continue
             if len(eligible) == 1:
                 assignments[slot.slot_id] = eligible[0]
+                reasons[slot.slot_id] = "Unico candidato ancora disponibile."
                 progress = True
                 continue
             loads, apps, alternatives = _current_metrics(
@@ -331,6 +337,16 @@ def run_algorithm(data: AlgorithmInput, floor: int = 3) -> AlgorithmResult:
             )
             if len(best) == 1:
                 assignments[slot.slot_id] = best[0]
+                reasons[slot.slot_id] = decision_reason(
+                    best[0],
+                    eligible,
+                    musicians,
+                    slot.song_id,
+                    loads,
+                    apps,
+                    alternatives,
+                    floor,
+                )
                 progress = True
         if not progress:
             break
@@ -409,15 +425,23 @@ def run_algorithm(data: AlgorithmInput, floor: int = 3) -> AlgorithmResult:
         slots_to_decide=decisions,
         critical=tuple(critical),
         changed_count=changed_count,
+        reasons={
+            slot_id: reasons[slot_id] for slot_id, _ in proposals if slot_id in reasons
+        },
     )
+
+
+def _draw_key(seed: str, slot_id: str, musician_id: str) -> str:
+    """Chiave di sorteggio riproducibile: casuale tra persone, fissa a parità di dati."""
+    return hashlib.sha256(f"{seed}|{slot_id}|{musician_id}".encode()).hexdigest()
 
 
 def resolve_ties(
     data: AlgorithmInput,
-    musician_names: dict[str, str],
+    seed: str,
     floor: int = 3,
 ) -> AlgorithmResult:
-    """Risolvi opt-in i pareggi per nome completo e rilancia le fasi (D-03, ALG-2)."""
+    """Risolvi opt-in i pareggi con sorteggio a seme fisso e rilancia le fasi (D-03)."""
     locked_assignments = tuple(
         _Assignment(
             slot_id=assignment.slot_id,
@@ -452,13 +476,11 @@ def resolve_ties(
         )
         if tie is None:
             break
-        if any(musician_id not in musician_names for musician_id in tie.candidates):
-            raise ValueError("Nome completo mancante per un candidato in pareggio.")
         selected = min(
             tie.candidates,
             key=lambda musician_id: (
-                musician_names[musician_id].casefold(),
-                musician_names[musician_id],
+                _draw_key(seed, tie.slot_id, musician_id),
+                musician_id,
             ),
         )
         resolved.append(
@@ -494,11 +516,17 @@ def resolve_ties(
         for slot in ordered_slots
         if slot.slot_id not in locked_slot_ids
     )
+    reasons = dict(result.reasons or {})
+    for slot_id in pinned_by_slot:
+        reasons[slot_id] = "Pareggio perfetto risolto con sorteggio."
     return replace(
         result,
         assignments=proposals,
         changed_count=changed_count,
         resolved_ties_count=len(resolved),
+        reasons={
+            slot_id: reasons[slot_id] for slot_id, _ in proposals if slot_id in reasons
+        },
     )
 
 

@@ -21,6 +21,7 @@ class BackupConfettura(BackupModel):
     event_date: date
     form_url: str | None
     is_public_current: bool
+    voting_open: bool = True
     created_at: datetime
     updated_at: datetime
 
@@ -49,6 +50,9 @@ class BackupSong(BackupModel):
     almost_rule: str
     is_hidden: bool
     is_admin_validated: bool
+    proposal_status: Literal["pending", "accepted", "rejected"] | None = None
+    proposed_by_musician_id: int | None = Field(default=None, gt=0)
+    link: str | None = Field(default=None, max_length=500)
     created_at: datetime
     updated_at: datetime
 
@@ -72,10 +76,14 @@ class BackupMusician(BackupModel):
     short_name: str | None
     email: str | None
     declared_instruments_raw: str
-    reliability: float
+    # Campo dei backup precedenti: accettato e ignorato (affidabilità rimossa).
+    reliability: float | None = Field(default=None, exclude=True)
+    max_songs: int | None = Field(default=None, ge=1)
     suggested_song_limit: int | None
     is_organizer: bool
     admin_notes: str
+    general_comment: str = ""
+    voted_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -84,7 +92,7 @@ class BackupApplication(BackupModel):
     id: int = Field(gt=0)
     musician_id: int = Field(gt=0)
     instrument_slot_id: int = Field(gt=0)
-    source: Literal["csv", "admin"]
+    source: Literal["csv", "admin", "form"]
     created_at: datetime
 
 
@@ -101,11 +109,18 @@ class BackupAdminPreference(BackupModel):
     song_id: int = Field(gt=0)
 
 
+class BackupFavoriteSong(BackupModel):
+    id: int = Field(gt=0)
+    musician_id: int = Field(gt=0)
+    song_id: int = Field(gt=0)
+
+
 class BackupAssignment(BackupModel):
     id: int = Field(gt=0)
     instrument_slot_id: int = Field(gt=0)
     musician_id: int = Field(gt=0)
     is_locked: bool
+    reason: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -141,6 +156,7 @@ class ConfetturaBackup(BackupModel):
     applications: list[BackupApplication]
     application_comments: list[BackupApplicationComment]
     admin_preferences: list[BackupAdminPreference]
+    favorite_songs: list[BackupFavoriteSong] = Field(default_factory=list)
     assignments: list[BackupAssignment]
     published_snapshots: list[BackupSnapshot]
 
@@ -167,6 +183,7 @@ class ConfetturaBackup(BackupModel):
         _require_unique_ids(
             "admin_preferences", [row.id for row in self.admin_preferences]
         )
+        _require_unique_ids("favorite_songs", [row.id for row in self.favorite_songs])
         _require_unique_ids("assignments", [row.id for row in self.assignments])
         _require_unique_ids(
             "published_snapshots", [row.id for row in self.published_snapshots]
@@ -184,6 +201,12 @@ class ConfetturaBackup(BackupModel):
             if row.csv_import_id is not None
         ):
             raise ValueError("Un musicista riferisce un'importazione inesistente.")
+        if any(
+            row.proposed_by_musician_id is not None
+            and row.proposed_by_musician_id not in musician_ids
+            for row in self.songs
+        ):
+            raise ValueError("Un brano proposto riferisce un musicista inesistente.")
         if any(row.song_id not in song_ids for row in self.slots):
             raise ValueError("Uno slot riferisce un brano inesistente.")
         for row in self.applications:
@@ -192,7 +215,9 @@ class ConfetturaBackup(BackupModel):
                 or row.instrument_slot_id not in slot_ids
             ):
                 raise ValueError("Una candidatura riferisce dati inesistenti.")
-        for row in self.application_comments + self.admin_preferences:
+        for row in (
+            self.application_comments + self.admin_preferences + self.favorite_songs
+        ):
             if row.musician_id not in musician_ids or row.song_id not in song_ids:
                 raise ValueError(
                     "Un commento o una preferenza riferisce dati inesistenti."

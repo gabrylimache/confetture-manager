@@ -12,8 +12,10 @@ from app.routers.confetture import router as confetture_router
 from app.routers.csv_import import router as csv_import_router
 from app.routers.json_backup import router as json_backup_router
 from app.routers.pdf import router as pdf_router
+from app.routers.public import router as public_router
 from app.routers.structure import router as structure_router
 from app.routers.workspace import router as workspace_router
+from app.routers.notifications import router as notifications_router
 from app.routers.workspace_edits import router as workspace_edits_router
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -36,12 +38,14 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(confetture_router)
 app.include_router(pdf_router)
+app.include_router(public_router)
 app.include_router(json_backup_router)
 app.include_router(algorithm_router)
 app.include_router(structure_router)
 app.include_router(csv_import_router)
 app.include_router(workspace_router)
 app.include_router(workspace_edits_router)
+app.include_router(notifications_router)
 
 
 @app.get("/api/health", tags=["health"])
@@ -63,4 +67,8 @@ if STATIC.exists():
         candidate = (STATIC / full_path).resolve()
         is_static_file = candidate.is_relative_to(static_root) and candidate.is_file()
         file_path = candidate if is_static_file else static_root / "index.html"
+        if file_path.name == "index.html":
+            # index.html punta ai bundle con hash: se il browser lo tiene in
+            # cache, dopo un aggiornamento continua a caricare il JS vecchio.
+            return FileResponse(file_path, headers={"Cache-Control": "no-cache"})
         return FileResponse(file_path)

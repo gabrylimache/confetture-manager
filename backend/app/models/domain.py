@@ -5,7 +5,6 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
-    Float,
     ForeignKey,
     Index,
     Integer,
@@ -14,6 +13,8 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    or_,
+    true,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -39,6 +40,10 @@ class Confettura(Base):
     form_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_public_current: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
+    )
+    # 06 F2: l'admin apre e chiude le votazioni del form interno.
+    voting_open: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true()
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.current_timestamp()
@@ -97,6 +102,13 @@ class Song(Base):
     )
     is_hidden: Mapped[bool] = mapped_column(Boolean)
     is_admin_validated: Mapped[bool] = mapped_column(Boolean)
+    # 06 §11.3: canzone proposta da un utente. Vuoto = brano dell'admin;
+    # "pending"/"rejected" non sono ufficiali, "accepted" sì.
+    proposal_status: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    proposed_by_musician_id: Mapped[int | None] = mapped_column(
+        ForeignKey("musicians.id", ondelete="SET NULL"), nullable=True
+    )
+    link: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.current_timestamp()
     )
@@ -104,6 +116,18 @@ class Song(Base):
         DateTime(timezone=True),
         server_default=func.current_timestamp(),
         onupdate=func.current_timestamp(),
+    )
+
+
+PROPOSAL_PENDING = "pending"
+PROPOSAL_ACCEPTED = "accepted"
+PROPOSAL_REJECTED = "rejected"
+
+
+def official_song():
+    """Condizione SQL: brano ufficiale (dell'admin o proposta accettata)."""
+    return or_(
+        Song.proposal_status.is_(None), Song.proposal_status == PROPOSAL_ACCEPTED
     )
 
 
@@ -138,16 +162,25 @@ class Musician(Base):
     csv_import_id: Mapped[int | None] = mapped_column(
         ForeignKey("imports.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    site_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("site_users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     full_name: Mapped[str] = mapped_column(Text)
     short_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     email: Mapped[str | None] = mapped_column(Text, nullable=True)
     declared_instruments_raw: Mapped[str] = mapped_column(Text)
-    reliability: Mapped[float] = mapped_column(Float, default=5, server_default="5")
+    # Massimo di brani desiderato, dichiarato dal musicista nel form (01 §3, K2).
+    max_songs: Mapped[int | None] = mapped_column(Integer, nullable=True)
     suggested_song_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_organizer: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )
     admin_notes: Mapped[str] = mapped_column(Text)
+    # 06 §10.4: compilati dal form di voto interno.
+    general_comment: Mapped[str] = mapped_column(Text, default="", server_default="")
+    voted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.current_timestamp()
     )
@@ -166,7 +199,9 @@ class Application(Base):
             "instrument_slot_id",
             name="uq_applications_musician_instrument_slot",
         ),
-        CheckConstraint("source IN ('csv', 'admin')", name="ck_applications_source"),
+        CheckConstraint(
+            "source IN ('csv', 'admin', 'form')", name="ck_applications_source"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -217,6 +252,68 @@ class AdminPreference(Base):
     )
 
 
+class FavoriteSong(Base):
+    """Brano su cui il musicista ha segnato «Ci tengo» nel form (01 §3, K4)."""
+
+    __tablename__ = "musician_favorite_songs"
+    __table_args__ = (
+        UniqueConstraint(
+            "musician_id", "song_id", name="uq_musician_favorite_songs_musician_song"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    musician_id: Mapped[int] = mapped_column(
+        ForeignKey("musicians.id", ondelete="CASCADE"), index=True
+    )
+    song_id: Mapped[int] = mapped_column(
+        ForeignKey("songs.id", ondelete="CASCADE"), index=True
+    )
+
+
+class AdminNotification(Base):
+    """Voto o aggiunta di un utente, da far vedere all'admin (richiesta 2026-12-27).
+
+    `details` è una lista JSON di righe già pronte in italiano. Nessun dato
+    derivato: è il registro di cosa è arrivato e quando.
+    """
+
+    __tablename__ = "admin_notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    confettura_id: Mapped[int] = mapped_column(
+        ForeignKey("confetture.id", ondelete="CASCADE"), index=True
+    )
+    musician_id: Mapped[int] = mapped_column(
+        ForeignKey("musicians.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(20))
+    details: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.current_timestamp()
+    )
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+
+
+class AdminNotificationSong(Base):
+    """Brani toccati da una notifica: servono al simbolino nel workspace."""
+
+    __tablename__ = "admin_notification_songs"
+
+    notification_id: Mapped[int] = mapped_column(
+        ForeignKey("admin_notifications.id", ondelete="CASCADE"), primary_key=True
+    )
+    song_id: Mapped[int] = mapped_column(
+        ForeignKey("songs.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    # Visto per brano: il pallino nel workspace si spegne solo su questo brano.
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
 class Assignment(Base):
     __tablename__ = "assignments"
 
@@ -230,6 +327,8 @@ class Assignment(Base):
     is_locked: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )
+    # Perché l'algoritmo ha scelto questa persona; vuoto se assegnata a mano.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.current_timestamp()
     )

@@ -152,7 +152,7 @@ export function ConfetturaFamiliesPage() {
       <header className="border-b bg-background">
         <div className="mx-auto flex h-16 max-w-6xl items-center px-5 sm:px-8">
           <Button asChild variant="ghost">
-            <Link to={`/confetture/${confetturaId}/structure`}>
+            <Link to={`/admin/confetture/${confetturaId}/structure`}>
               <ArrowLeft aria-hidden="true" />
               Brani e slot
             </Link>
@@ -185,7 +185,7 @@ export function ConfetturaFamiliesPage() {
                 Applica tutte le proposte
               </Button>
               <Button asChild variant="outline">
-                <Link to={`/confetture/${confetturaId}/csv`}>
+                <Link to={`/admin/confetture/${confetturaId}/csv`}>
                   <FileUp aria-hidden="true" />
                   Importa risposte CSV
                 </Link>
@@ -204,7 +204,7 @@ export function ConfetturaFamiliesPage() {
             </CardHeader>
             <CardContent>
               <Button asChild variant="outline">
-                <Link to={`/confetture/${confetturaId}/structure`}>
+                <Link to={`/admin/confetture/${confetturaId}/structure`}>
                   Vai a Brani e slot
                 </Link>
               </Button>
@@ -316,7 +316,7 @@ export function ConfetturaFamiliesPage() {
                 {saveFamilies.isPending ? 'Salvataggio…' : 'Salva e conferma'}
               </Button>
               <Button asChild type="button" variant="outline">
-                <Link to={`/confetture/${confetturaId}/structure`}>
+                <Link to={`/admin/confetture/${confetturaId}/structure`}>
                   Annulla
                 </Link>
               </Button>
@@ -348,7 +348,7 @@ function FamiliesMessage({
             Riprova
           </Button>
         )}
-        <Button onClick={() => navigate('/')} variant="outline">
+        <Button onClick={() => navigate('/admin')} variant="outline">
           <ArrowLeft aria-hidden="true" />
           Torna alle Confetture
         </Button>

@@ -16,6 +16,7 @@ class ConfetturaCreate(BaseModel):
     event_date: date
     form_url: HttpUrl | None = None
     is_public_current: bool = False
+    voting_open: bool = True
 
     @field_validator("name")
     @classmethod
@@ -31,6 +32,7 @@ class ConfetturaUpdate(BaseModel):
     event_date: date | None = None
     form_url: HttpUrl | None = None
     is_public_current: bool | None = None
+    voting_open: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -46,7 +48,7 @@ class ConfetturaUpdate(BaseModel):
     def require_fields(self) -> Self:
         if not self.model_fields_set:
             raise ValueError("Specificare almeno un campo da aggiornare.")
-        for field in ("name", "event_date", "is_public_current"):
+        for field in ("name", "event_date", "is_public_current", "voting_open"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"Il campo '{field}' non può essere nullo.")
         return self
@@ -60,5 +62,6 @@ class ConfetturaRead(BaseModel):
     event_date: date
     form_url: str | None
     is_public_current: bool
+    voting_open: bool
     created_at: datetime
     updated_at: datetime

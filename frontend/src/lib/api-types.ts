@@ -160,6 +160,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Site Users */
+        get: operations["list_site_users_api_public_users_get"];
+        put?: never;
+        /** Create Site User */
+        post: operations["create_site_user_api_public_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Session */
+        get: operations["read_session_api_public_session_get"];
+        put?: never;
+        /** Select Site User */
+        post: operations["select_site_user_api_public_session_post"];
+        /** Leave Site User */
+        delete: operations["leave_site_user_api_public_session_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/confetture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Public Confetture */
+        get: operations["list_public_confetture_api_public_confetture_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/confetture/{confettura_id}/setlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Public Setlist */
+        get: operations["read_public_setlist_api_public_confetture__confettura_id__setlist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/confetture/{confettura_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Public Pdf */
+        get: operations["download_public_pdf_api_public_confetture__confettura_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/confetture/{confettura_id}/ballot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Ballot */
+        get: operations["read_ballot_api_public_confetture__confettura_id__ballot_get"];
+        put?: never;
+        /** Submit Ballot */
+        post: operations["submit_ballot_api_public_confetture__confettura_id__ballot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/confetture/{confettura_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Overview
+         * @description Chi si è candidato a cosa: le proposte sono visibili a tutti (06 §6).
+         *
+         *     Solo nomi e strumenti: niente note personali, e-mail o note admin.
+         *     06 §11.1: chi non ha ancora votato non lo vede (voto alla cieca).
+         */
+        get: operations["read_overview_api_public_confetture__confettura_id__overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/confetture/{confettura_id}/song-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Song Proposal */
+        post: operations["post_song_proposal_api_public_confetture__confettura_id__song_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/song-proposals/{song_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Song Proposal */
+        put: operations["put_song_proposal_api_public_song_proposals__song_id__put"];
+        post?: never;
+        /** Remove Song Proposal */
+        delete: operations["remove_song_proposal_api_public_song_proposals__song_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/confetture/{confettura_id}/export/json": {
         parameters: {
             query?: never;
@@ -438,7 +602,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove Song */
+        delete: operations["remove_song_api_songs__song_id__delete"];
         options?: never;
         head?: never;
         /** Patch Song */
@@ -513,6 +678,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/songs/{song_id}/slots/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Song Slots */
+        post: operations["post_song_slots_api_songs__song_id__slots_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/slots/{slot_id}": {
         parameters: {
             query?: never;
@@ -523,7 +705,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove Slot */
+        delete: operations["remove_slot_api_slots__slot_id__delete"];
         options?: never;
         head?: never;
         /** Patch Slot */
@@ -592,6 +775,125 @@ export interface paths {
         put?: never;
         /** Post Assignment Unlock */
         post: operations["post_assignment_unlock_api_assignments__assignment_id__unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assignments/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Assignment */
+        delete: operations["remove_assignment_api_assignments__assignment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/songs/{song_id}/proposal/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Accept Proposal */
+        post: operations["post_accept_proposal_api_songs__song_id__proposal_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/songs/{song_id}/proposal/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Reject Proposal */
+        post: operations["post_reject_proposal_api_songs__song_id__proposal_reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/songs/{song_id}/delete-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Song Delete Impact */
+        get: operations["get_song_delete_impact_api_songs__song_id__delete_impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slots/{slot_id}/delete-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Slot Delete Impact */
+        get: operations["get_slot_delete_impact_api_slots__slot_id__delete_impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Notifications */
+        get: operations["read_notifications_api_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Notifications Read */
+        post: operations["post_notifications_read_api_notifications_read_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -708,7 +1010,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "csv" | "admin";
+            source: "csv" | "admin" | "form";
             /**
              * Created At
              * Format: date-time
@@ -736,6 +1038,8 @@ export interface components {
             musician_id: number;
             /** Is Locked */
             is_locked: boolean;
+            /** Reason */
+            reason?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -763,6 +1067,11 @@ export interface components {
             /** Is Public Current */
             is_public_current: boolean;
             /**
+             * Voting Open
+             * @default true
+             */
+            voting_open: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -772,6 +1081,15 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** BackupFavoriteSong */
+        BackupFavoriteSong: {
+            /** Id */
+            id: number;
+            /** Musician Id */
+            musician_id: number;
+            /** Song Id */
+            song_id: number;
         };
         /** BackupImport */
         BackupImport: {
@@ -811,13 +1129,22 @@ export interface components {
             /** Declared Instruments Raw */
             declared_instruments_raw: string;
             /** Reliability */
-            reliability: number;
+            reliability?: number | null;
+            /** Max Songs */
+            max_songs?: number | null;
             /** Suggested Song Limit */
             suggested_song_limit: number | null;
             /** Is Organizer */
             is_organizer: boolean;
             /** Admin Notes */
             admin_notes: string;
+            /**
+             * General Comment
+             * @default
+             */
+            general_comment: string;
+            /** Voted At */
+            voted_at?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -891,6 +1218,12 @@ export interface components {
             is_hidden: boolean;
             /** Is Admin Validated */
             is_admin_validated: boolean;
+            /** Proposal Status */
+            proposal_status?: ("pending" | "accepted" | "rejected") | null;
+            /** Proposed By Musician Id */
+            proposed_by_musician_id?: number | null;
+            /** Link */
+            link?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -901,6 +1234,106 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** BallotNote */
+        BallotNote: {
+            /** Song Id */
+            song_id: number;
+            /** Text */
+            text: string;
+        };
+        /** BallotRead */
+        BallotRead: {
+            /** Confettura Id */
+            confettura_id: number;
+            /** Confettura Name */
+            confettura_name: string;
+            /**
+             * Event Date
+             * Format: date
+             */
+            event_date: string;
+            /** Voting Open */
+            voting_open: boolean;
+            /** Has Voted */
+            has_voted: boolean;
+            /** Voted At */
+            voted_at: string | null;
+            /** Families */
+            families: string[];
+            /** Declared Families */
+            declared_families: string[];
+            /** Declared Other */
+            declared_other: string;
+            /** General Comment */
+            general_comment: string;
+            /** Max Songs */
+            max_songs: number | null;
+            /** Max Favorites */
+            max_favorites: number;
+            /** Songs */
+            songs: components["schemas"]["BallotSongRead"][];
+        };
+        /** BallotSlotRead */
+        BallotSlotRead: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family: string;
+            /** Selected */
+            selected: boolean;
+        };
+        /** BallotSongRead */
+        BallotSongRead: {
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+            /** Title */
+            title: string;
+            /** Tonality */
+            tonality: string | null;
+            /** Note */
+            note: string | null;
+            /** Favorite */
+            favorite: boolean;
+            /** Public Notes */
+            public_notes: string;
+            /** Link */
+            link: string | null;
+            /** Is Proposal */
+            is_proposal: boolean;
+            /** Proposed By */
+            proposed_by: string | null;
+            /** Is Mine */
+            is_mine: boolean;
+            /** Slots */
+            slots: components["schemas"]["BallotSlotRead"][];
+        };
+        /** BallotSubmit */
+        BallotSubmit: {
+            /** Declared Families */
+            declared_families?: string[];
+            /**
+             * Declared Other
+             * @default
+             */
+            declared_other: string;
+            /**
+             * General Comment
+             * @default
+             */
+            general_comment: string;
+            /** Slot Ids */
+            slot_ids?: number[];
+            /** Notes */
+            notes?: components["schemas"]["BallotNote"][];
+            /** Favorite Song Ids */
+            favorite_song_ids?: number[];
+            /** Max Songs */
+            max_songs?: number | null;
         };
         /** ConfetturaBackup */
         ConfetturaBackup: {
@@ -923,6 +1356,8 @@ export interface components {
             application_comments: components["schemas"]["BackupApplicationComment"][];
             /** Admin Preferences */
             admin_preferences: components["schemas"]["BackupAdminPreference"][];
+            /** Favorite Songs */
+            favorite_songs?: components["schemas"]["BackupFavoriteSong"][];
             /** Assignments */
             assignments: components["schemas"]["BackupAssignment"][];
             /** Published Snapshots */
@@ -950,6 +1385,11 @@ export interface components {
              * @default false
              */
             is_public_current: boolean;
+            /**
+             * Voting Open
+             * @default true
+             */
+            voting_open: boolean;
         };
         /** ConfetturaRead */
         ConfetturaRead: {
@@ -966,6 +1406,8 @@ export interface components {
             form_url: string | null;
             /** Is Public Current */
             is_public_current: boolean;
+            /** Voting Open */
+            voting_open: boolean;
             /**
              * Created At
              * Format: date-time
@@ -987,6 +1429,8 @@ export interface components {
             form_url?: string | null;
             /** Is Public Current */
             is_public_current?: boolean | null;
+            /** Voting Open */
+            voting_open?: boolean | null;
         };
         /** CsvCellEdit */
         CsvCellEdit: {
@@ -1127,6 +1571,10 @@ export interface components {
             /** Application Count */
             application_count: number;
         };
+        /** CurrentSiteUser */
+        CurrentSiteUser: {
+            user: components["schemas"]["SiteUserRead"] | null;
+        };
         /** FamilySlotRead */
         FamilySlotRead: {
             /** Id */
@@ -1247,6 +1695,10 @@ export interface components {
         ManualSlotCreate: {
             /** Display Name */
             display_name: string;
+            /** Family */
+            family?: string | null;
+            /** Is Required */
+            is_required?: boolean | null;
         };
         /** ManualSongCreate */
         ManualSongCreate: {
@@ -1266,6 +1718,236 @@ export interface components {
             public_notes: string;
             /** Slots */
             slots?: components["schemas"]["ManualSlotCreate"][];
+        };
+        /** NotificationListRead */
+        NotificationListRead: {
+            /** Unread Count */
+            unread_count: number;
+            /** Items */
+            items: components["schemas"]["NotificationRead"][];
+        };
+        /**
+         * NotificationMarkRead
+         * @description Una sola scelta: id precise, un brano, una Confettura oppure tutte.
+         */
+        NotificationMarkRead: {
+            /** Notification Ids */
+            notification_ids?: number[];
+            /** Song Id */
+            song_id?: number | null;
+            /** Confettura Id */
+            confettura_id?: number | null;
+            /**
+             * All
+             * @default false
+             */
+            all: boolean;
+        };
+        /** NotificationMarkReadResult */
+        NotificationMarkReadResult: {
+            /** Marked */
+            marked: number;
+        };
+        /** NotificationRead */
+        NotificationRead: {
+            /** Id */
+            id: number;
+            /** Confettura Id */
+            confettura_id: number;
+            /** Confettura Name */
+            confettura_name: string;
+            /** Musician Name */
+            musician_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "first_vote" | "addition" | "song_proposal";
+            /** Details */
+            details: string[];
+            /** Song Ids */
+            song_ids: number[];
+            /** Unread Song Ids */
+            unread_song_ids: number[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Read At */
+            read_at: string | null;
+        };
+        /** OverviewCandidate */
+        OverviewCandidate: {
+            /** Name */
+            name: string;
+            /** Is Me */
+            is_me: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "confirmed" | "not_chosen";
+        };
+        /** OverviewProposal */
+        OverviewProposal: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "rejected";
+            /** Proposed By */
+            proposed_by: string | null;
+            /** Is Mine */
+            is_mine: boolean;
+            /** Link */
+            link: string | null;
+        };
+        /** OverviewRead */
+        OverviewRead: {
+            /** Voters */
+            voters: number;
+            /** Singers */
+            singers: number;
+            /** Players */
+            players: number;
+            /** Songs */
+            songs: components["schemas"]["OverviewSong"][];
+            /** Proposals */
+            proposals: components["schemas"]["OverviewProposal"][];
+        };
+        /** OverviewSlot */
+        OverviewSlot: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /** Is Vocal */
+            is_vocal: boolean;
+            /** Is Required */
+            is_required: boolean;
+            /** Candidates */
+            candidates: components["schemas"]["OverviewCandidate"][];
+        };
+        /** OverviewSong */
+        OverviewSong: {
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+            /** Title */
+            title: string;
+            /** Tonality */
+            tonality: string | null;
+            /** Public Notes */
+            public_notes: string;
+            /** Link */
+            link: string | null;
+            /** Is Proposal */
+            is_proposal: boolean;
+            /** Proposed By */
+            proposed_by: string | null;
+            /** Is Mine */
+            is_mine: boolean;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Slots */
+            slots: components["schemas"]["OverviewSlot"][];
+        };
+        /** ProposalSlotWrite */
+        ProposalSlotWrite: {
+            /** Id */
+            id?: number | null;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family?: string | null;
+            /**
+             * I Play
+             * @default false
+             */
+            i_play: boolean;
+        };
+        /** PublicConfetturaRead */
+        PublicConfetturaRead: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Event Date
+             * Format: date
+             */
+            event_date: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "current" | "archived";
+            /** Has Setlist */
+            has_setlist: boolean;
+        };
+        /** PublicMusicianRead */
+        PublicMusicianRead: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** PublicSetlistRead */
+        PublicSetlistRead: {
+            /** Confettura Id */
+            confettura_id: number;
+            /** Confettura Name */
+            confettura_name: string;
+            /**
+             * Event Date
+             * Format: date
+             */
+            event_date: string;
+            /**
+             * Snapshot Kind
+             * @enum {string}
+             */
+            snapshot_kind: "provisional" | "official";
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Songs */
+            songs: components["schemas"]["PublicSongRead"][];
+            /** Musicians */
+            musicians: components["schemas"]["PublicMusicianRead"][];
+        };
+        /** PublicSlotRead */
+        PublicSlotRead: {
+            /** Display Name */
+            display_name: string;
+            /** Musician */
+            musician: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "locked" | "tentative" | "open";
+        };
+        /** PublicSongRead */
+        PublicSongRead: {
+            /** Position */
+            position: number;
+            /** Title */
+            title: string;
+            /** Tonality */
+            tonality: string | null;
+            /** Public Notes */
+            public_notes: string;
+            /** Slots */
+            slots: components["schemas"]["PublicSlotRead"][];
         };
         /** PublishRequest */
         PublishRequest: {
@@ -1345,6 +2027,42 @@ export interface components {
             public_notes: string;
             /** Slots */
             slots: components["schemas"]["PublishedSnapshotSlotRead"][];
+        };
+        /** SessionSelect */
+        SessionSelect: {
+            /** User Id */
+            user_id: number;
+        };
+        /** SiteUserCreate */
+        SiteUserCreate: {
+            /** Username */
+            username: string;
+        };
+        /** SiteUserRead */
+        SiteUserRead: {
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
+        };
+        /** SongProposalCreated */
+        SongProposalCreated: {
+            /** Id */
+            id: number;
+        };
+        /** SongProposalWrite */
+        SongProposalWrite: {
+            /** Title */
+            title: string;
+            /** Link */
+            link?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Slots */
+            slots?: components["schemas"]["ProposalSlotWrite"][];
         };
         /** SongRead */
         SongRead: {
@@ -1478,6 +2196,8 @@ export interface components {
             musician_name: string;
             /** Is Locked */
             is_locked: boolean;
+            /** Reason */
+            reason?: string | null;
         };
         /** WorkspaceBulkLockRead */
         WorkspaceBulkLockRead: {
@@ -1533,16 +2253,28 @@ export interface components {
             /** Options */
             options: components["schemas"]["WorkspaceCriticalOptionRead"][];
         };
+        /**
+         * WorkspaceDeleteImpactRead
+         * @description Cosa si perde cancellando un brano o uno slot (conferma admin).
+         */
+        WorkspaceDeleteImpactRead: {
+            /** Slots */
+            slots: number;
+            /** Applications */
+            applications: number;
+            /** Assignments */
+            assignments: number;
+            /** Notes */
+            notes: number;
+            /** Preferences */
+            preferences: number;
+        };
         /** WorkspaceExtraCandidateRead */
         WorkspaceExtraCandidateRead: {
             /** Musician Id */
             musician_id: number;
             /** Musician Name */
             musician_name: string;
-            /** Reliability */
-            reliability: number;
-            /** Reliability Band */
-            reliability_band: number;
             /** Load */
             load: number;
             /** Family Average Load */
@@ -1554,8 +2286,6 @@ export interface components {
         };
         /** WorkspaceExtraGroupRead */
         WorkspaceExtraGroupRead: {
-            /** Reliability Band */
-            reliability_band: number;
             /** Load Delta */
             load_delta: number;
             /** Candidates */
@@ -1595,8 +2325,8 @@ export interface components {
             declared_instruments_raw: string;
             /** Admin Notes */
             admin_notes: string;
-            /** Reliability */
-            reliability: number;
+            /** Max Songs */
+            max_songs: number | null;
             /** Suggested Song Limit */
             suggested_song_limit: number | null;
             /** Is Organizer */
@@ -1648,6 +2378,40 @@ export interface components {
             /** Changed */
             changed: boolean;
         };
+        /**
+         * WorkspaceProposalRead
+         * @description Canzone proposta da un utente, in attesa di decisione (06 §11.3).
+         */
+        WorkspaceProposalRead: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Link */
+            link: string | null;
+            /** Public Notes */
+            public_notes: string;
+            /** Proposed By */
+            proposed_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Slots */
+            slots: components["schemas"]["WorkspaceProposalSlotRead"][];
+        };
+        /** WorkspaceProposalSlotRead */
+        WorkspaceProposalSlotRead: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /** Family */
+            family: string;
+            /** Candidates */
+            candidates: string[];
+        };
         /** WorkspaceRead */
         WorkspaceRead: {
             confettura: components["schemas"]["WorkspaceConfetturaRead"];
@@ -1665,11 +2429,22 @@ export interface components {
             critical: components["schemas"]["WorkspaceCriticalRead"][];
             /** Extra Suggestions */
             extra_suggestions: components["schemas"]["WorkspaceExtraSuggestionRead"][];
+            /** Proposals */
+            proposals: components["schemas"]["WorkspaceProposalRead"][];
+        };
+        /** WorkspaceSlotBatchCreate */
+        WorkspaceSlotBatchCreate: {
+            /** Slots */
+            slots: components["schemas"]["WorkspaceSlotCreate"][];
         };
         /** WorkspaceSlotCreate */
         WorkspaceSlotCreate: {
             /** Display Name */
             display_name: string;
+            /** Family */
+            family?: string | null;
+            /** Is Required */
+            is_required?: boolean | null;
         };
         /** WorkspaceSlotDecisionRead */
         WorkspaceSlotDecisionRead: {
@@ -2133,6 +2908,408 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_site_users_api_public_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteUserRead"][];
+                };
+            };
+        };
+    };
+    create_site_user_api_public_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteUserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteUserRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_session_api_public_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentSiteUser"];
+                };
+            };
+        };
+    };
+    select_site_user_api_public_session_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionSelect"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentSiteUser"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leave_site_user_api_public_session_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_public_confetture_api_public_confetture_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicConfetturaRead"][];
+                };
+            };
+        };
+    };
+    read_public_setlist_api_public_confetture__confettura_id__setlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSetlistRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_public_pdf_api_public_confetture__confettura_id__pdf_get: {
+        parameters: {
+            query?: {
+                musician_id?: number | null;
+            };
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_ballot_api_public_confetture__confettura_id__ballot_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_ballot_api_public_confetture__confettura_id__ballot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BallotSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BallotRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_overview_api_public_confetture__confettura_id__overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_song_proposal_api_public_confetture__confettura_id__song_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confettura_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SongProposalWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongProposalCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_song_proposal_api_public_song_proposals__song_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SongProposalWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SongProposalCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_song_proposal_api_public_song_proposals__song_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2665,6 +3842,35 @@ export interface operations {
             };
         };
     };
+    remove_song_api_songs__song_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     patch_song_api_songs__song_id__patch: {
         parameters: {
             query?: never;
@@ -2834,6 +4040,70 @@ export interface operations {
             };
         };
     };
+    post_song_slots_api_songs__song_id__slots_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceSlotBatchCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceAddedSlotRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_slot_api_slots__slot_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     patch_slot_api_slots__slot_id__patch: {
         parameters: {
             query?: never;
@@ -2984,6 +4254,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceAssignmentMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_assignment_api_assignments__assignment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_accept_proposal_api_songs__song_id__proposal_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_reject_proposal_api_songs__song_id__proposal_reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMutationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_song_delete_impact_api_songs__song_id__delete_impact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDeleteImpactRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_slot_delete_impact_api_slots__slot_id__delete_impact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceDeleteImpactRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_notifications_api_notifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListRead"];
+                };
+            };
+        };
+    };
+    post_notifications_read_api_notifications_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationMarkRead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationMarkReadResult"];
                 };
             };
             /** @description Validation Error */

@@ -8,8 +8,10 @@ from app.services.algorithm import resolve_ties, run_algorithm
 @dataclass(frozen=True)
 class Musician:
     musician_id: str
-    reliability: float = 5.0
     preferred_song_ids: tuple[str, ...] = ()
+    favorite_song_ids: tuple[str, ...] = ()
+    max_songs: int | None = None
+    previous_load: int = 0
     is_organizer: bool = False
 
 
@@ -78,14 +80,14 @@ def test_t1_single_candidate_voice_slot_is_assigned() -> None:
                 ),
             ),
         ),
-        musicians={"A": Musician("A", reliability=0.0)},
+        musicians={"A": Musician("A")},
     )
 
     assert result.assignments == [("s1_voice", "A")]
     assert result.changed_count == 1
 
 
-def test_t2_low_load_candidate_wins_over_better_reliability() -> None:
+def test_t2_low_load_candidate_wins() -> None:
     result = _run_case(
         songs=(
             Song(
@@ -138,8 +140,8 @@ def test_t2_low_load_candidate_wins_over_better_reliability() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=7.0),
-            "B": Musician("B", reliability=9.5),
+            "A": Musician("A"),
+            "B": Musician("B"),
         },
         existing_assignments=(
             Assignment("s2_basso", "B", locked=True),
@@ -167,8 +169,8 @@ def test_t3_tie_produces_slots_to_decide() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=5.0),
-            "B": Musician("B", reliability=5.0),
+            "A": Musician("A"),
+            "B": Musician("B"),
         },
     )
 
@@ -217,7 +219,7 @@ def test_t3b_a_unique_assignment_resolves_an_earlier_tie() -> None:
     assert result.slots_to_decide == ()
 
 
-def test_t3c_opt_in_tie_resolution_uses_name_and_recalculates() -> None:
+def test_t3c_opt_in_tie_resolution_draws_reproducibly_and_recalculates() -> None:
     base_input = AlgorithmInput(
         songs=(
             Song(
@@ -251,17 +253,42 @@ def test_t3c_opt_in_tie_resolution_uses_name_and_recalculates() -> None:
         },
     )
 
-    result = resolve_ties(
-        base_input,
-        musician_names={"id-z": "Zulu", "id-a": "alfa"},
-    )
+    result = resolve_ties(base_input, seed="confettura-1")
 
-    assert result.assignments == [
-        ("s1_basso", "id-a"),
-        ("s2_basso", "id-z"),
-    ]
+    # Il sorteggio sceglie una persona per S1; S2 va poi all'altra (carico).
+    first = dict(result.assignments)["s1_basso"]
+    second = dict(result.assignments)["s2_basso"]
+    assert {first, second} == {"id-z", "id-a"}
     assert result.slots_to_decide == ()
     assert result.resolved_ties_count == 1
+    assert result.reasons["s1_basso"] == "Pareggio perfetto risolto con sorteggio."
+    assert result.reasons["s2_basso"] == "Meno brani assegnati: 0 contro 1."
+    # Stessi dati e stesso seme: stesso risultato.
+    assert resolve_ties(base_input, seed="confettura-1") == result
+
+
+def test_t3d_draw_is_not_alphabetical_across_seeds() -> None:
+    def winner(seed: str) -> str:
+        data = AlgorithmInput(
+            songs=(
+                Song(
+                    song_id="s1",
+                    slots=(
+                        Slot(
+                            slot_id="s1_basso",
+                            song_id="s1",
+                            family="Basso",
+                            candidates=("A", "B"),
+                        ),
+                    ),
+                ),
+            ),
+            musicians={"A": Musician("A"), "B": Musician("B")},
+        )
+        return dict(resolve_ties(data, seed=seed).assignments)["s1_basso"]
+
+    # Con semi diversi vincono persone diverse: nessun vantaggio dal nome.
+    assert {winner(f"conf-{index}") for index in range(20)} == {"A", "B"}
 
 
 def test_t4_locked_slot_is_not_modified() -> None:
@@ -281,8 +308,8 @@ def test_t4_locked_slot_is_not_modified() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=7.0),
-            "B": Musician("B", reliability=9.5),
+            "A": Musician("A"),
+            "B": Musician("B"),
         },
     )
 
@@ -312,7 +339,7 @@ def test_t5_voice_and_guitar_can_share_same_candidate() -> None:
                 ),
             ),
         ),
-        musicians={"A": Musician("A", reliability=5.0)},
+        musicians={"A": Musician("A")},
     )
 
     assert sorted(result.assignments) == [("s1_guitar", "A"), ("s1_voice", "A")]
@@ -339,7 +366,7 @@ def test_t6_double_role_requires_manual_decision() -> None:
                 ),
             ),
         ),
-        musicians={"A": Musician("A", reliability=5.0)},
+        musicians={"A": Musician("A")},
     )
 
     assert result.assignments == []
@@ -423,10 +450,9 @@ def test_t7_admin_preference_beats_ranked_selection() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=7.0),
+            "A": Musician("A"),
             "B": Musician(
                 "B",
-                reliability=5.0,
                 preferred_song_ids=("s1",),
             ),
         },
@@ -506,7 +532,7 @@ def test_k4_lower_fill_wins_after_equal_floor_and_load_keys() -> None:
     assert ("s1_basso", "B") in result.assignments
 
 
-def test_t8_low_reliability_candidate_can_still_be_assigned_if_unique() -> None:
+def test_t8_candidate_over_max_songs_is_still_assigned_if_unique() -> None:
     result = _run_case(
         songs=(
             Song(
@@ -521,7 +547,7 @@ def test_t8_low_reliability_candidate_can_still_be_assigned_if_unique() -> None:
                 ),
             ),
         ),
-        musicians={"A": Musician("A", reliability=0.0)},
+        musicians={"A": Musician("A", max_songs=0)},
     )
 
     assert result.assignments == [("s1_basso", "A")]
@@ -543,7 +569,7 @@ def test_t9_hidden_song_is_ignored() -> None:
                 ),
             ),
         ),
-        musicians={"A": Musician("A", reliability=5.0)},
+        musicians={"A": Musician("A")},
     )
 
     assert result.assignments == []
@@ -581,9 +607,9 @@ def test_t10_fewer_alternatives_wins_when_other_keys_are_equal() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=7.0),
-            "B": Musician("B", reliability=5.0),
-            "C": Musician("C", reliability=5.0),
+            "A": Musician("A"),
+            "B": Musician("B"),
+            "C": Musician("C"),
         },
     )
 
@@ -606,8 +632,8 @@ def test_t11_tentative_manual_assignment_is_replaced_on_rerun() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=3.0),
-            "B": Musician("B", reliability=5.0),
+            "A": Musician("A", previous_load=2),
+            "B": Musician("B", previous_load=0),
         },
         existing_assignments=(Assignment("s1_basso", "A", locked=False),),
     )
@@ -631,8 +657,8 @@ def test_t12_algorithm_does_not_mutate_the_input_undo_snapshot() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=5.0),
-            "B": Musician("B", reliability=5.0),
+            "A": Musician("A"),
+            "B": Musician("B"),
         },
         existing_assignments=(Assignment("s1_basso", "A", locked=False),),
     )
@@ -661,8 +687,8 @@ def test_t13_same_input_produces_same_result() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=5.0),
-            "B": Musician("B", reliability=5.0),
+            "A": Musician("A"),
+            "B": Musician("B"),
         },
     )
 
@@ -688,8 +714,8 @@ def test_t14_no_songs_critical_marks_the_musician_without_changes() -> None:
             ),
         ),
         musicians={
-            "A": Musician("A", reliability=5.0),
-            "B": Musician("B", reliability=5.0),
+            "A": Musician("A"),
+            "B": Musician("B"),
         },
         existing_assignments=(Assignment("s1_basso", "B", locked=True),),
     )
@@ -704,3 +730,132 @@ def test_t14_no_songs_critical_marks_the_musician_without_changes() -> None:
     assert issue.options[0].assigned_musician_id == "B"
     assert issue.options[0].locked
     assert result.assignments == []
+
+
+def _contested_basso(musicians: dict[str, Musician]):
+    return _run_case(
+        songs=(
+            Song(
+                song_id="s1",
+                slots=(
+                    Slot(
+                        slot_id="s1_basso",
+                        song_id="s1",
+                        family="Basso",
+                        candidates=tuple(musicians),
+                    ),
+                ),
+            ),
+        ),
+        musicians=musicians,
+    )
+
+
+def test_t15_user_favorite_wins_between_equal_candidates() -> None:
+    result = _contested_basso(
+        {"A": Musician("A"), "B": Musician("B", favorite_song_ids=("s1",))}
+    )
+    assert result.assignments == [("s1_basso", "B")]
+    assert result.reasons == {"s1_basso": "Ha segnato «Ci tengo» su questo brano."}
+
+
+def test_t16_below_floor_beats_favorite_of_busier_musician() -> None:
+    songs = (
+        Song(
+            song_id="s1",
+            position=1,
+            slots=(
+                Slot(
+                    slot_id="s1_basso",
+                    song_id="s1",
+                    family="Basso",
+                    candidates=("A", "B"),
+                ),
+            ),
+        ),
+    ) + tuple(
+        Song(
+            song_id=f"x{index}",
+            position=10 + index,
+            slots=(
+                Slot(
+                    slot_id=f"x{index}_basso",
+                    song_id=f"x{index}",
+                    family="Basso",
+                    candidates=("B",),
+                    blocked_assignment="B",
+                ),
+            ),
+        )
+        for index in range(3)
+    )
+    result = _run_case(
+        songs=songs,
+        musicians={
+            "A": Musician("A"),
+            "B": Musician("B", favorite_song_ids=("s1",)),
+        },
+    )
+    # B ha già 3 brani (bloccati): A, a zero, passa nonostante il «Ci tengo» di B.
+    assert ("s1_basso", "A") in result.assignments
+    assert result.reasons["s1_basso"] == "Era sotto il minimo di 3 brani (0 assegnati)."
+
+
+def test_t17_musician_at_max_songs_goes_last() -> None:
+    # Senza la regola del massimo vincerebbe A (ha segnato «Ci tengo»), ma A ha
+    # chiesto 0 brani in più: passa in fondo, pur restando candidato.
+    result = _contested_basso(
+        {
+            "A": Musician("A", max_songs=0, favorite_song_ids=("s1",)),
+            "B": Musician("B", previous_load=5),
+        }
+    )
+    assert result.assignments == [("s1_basso", "B")]
+    assert result.reasons == {
+        "s1_basso": "Gli altri candidati hanno già raggiunto il loro massimo di brani."
+    }
+
+
+def test_t18_rotation_breaks_otherwise_perfect_tie_with_reason() -> None:
+    result = _contested_basso(
+        {"A": Musician("A", previous_load=3), "B": Musician("B", previous_load=1)}
+    )
+    assert result.assignments == [("s1_basso", "B")]
+    assert result.reasons == {
+        "s1_basso": "Ha suonato meno nella Confettura precedente: 1 contro 3 brani."
+    }
+
+
+def test_t19_admin_preference_reason_and_unique_candidate_reason() -> None:
+    result = _run_case(
+        songs=(
+            Song(
+                song_id="s1",
+                slots=(
+                    Slot(
+                        slot_id="s1_basso",
+                        song_id="s1",
+                        family="Basso",
+                        candidates=("A", "B"),
+                    ),
+                    Slot(
+                        slot_id="s1_voce",
+                        song_id="s1",
+                        family="Voce",
+                        is_vocal=True,
+                        position=2,
+                        candidates=("C",),
+                    ),
+                ),
+            ),
+        ),
+        musicians={
+            "A": Musician("A"),
+            "B": Musician("B", preferred_song_ids=("s1",)),
+            "C": Musician("C"),
+        },
+    )
+    assert result.reasons == {
+        "s1_basso": "Preferenza dell’admin per questo brano.",
+        "s1_voce": "Unico candidato disponibile.",
+    }

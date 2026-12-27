@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Confettura, Import, InstrumentSlot, Song
+from app.models import Confettura, Import, InstrumentSlot, Song, official_song
 from app.schemas.structure import (
     FamilySlotRead,
     FamilySlotsRead,
@@ -17,7 +17,7 @@ from app.schemas.structure import (
     StructureImport,
     StructureStateRead,
 )
-from app.services.slot_families import propose_slot_family
+from app.services.slot_families import propose_slot_family, slot_family_for
 
 router = APIRouter(prefix="/api/confetture", tags=["structure"])
 
@@ -36,7 +36,7 @@ def _get_songs(db: Session, confettura_id: int) -> list[Song]:
     return list(
         db.scalars(
             select(Song)
-            .where(Song.confettura_id == confettura_id)
+            .where(Song.confettura_id == confettura_id, official_song())
             .order_by(Song.position, Song.id)
         )
     )
@@ -76,7 +76,7 @@ def _get_family_slots(
         db.execute(
             select(InstrumentSlot, Song)
             .join(Song, InstrumentSlot.song_id == Song.id)
-            .where(Song.confettura_id == confettura_id)
+            .where(Song.confettura_id == confettura_id, official_song())
             .order_by(Song.position, InstrumentSlot.position, InstrumentSlot.id)
         )
     )
@@ -277,7 +277,7 @@ def create_manual_song(
     db.add(song)
     db.flush()
     for position, slot_payload in enumerate(payload.slots):
-        proposal = propose_slot_family(slot_payload.display_name)
+        proposal = slot_family_for(slot_payload.display_name, slot_payload.family)
         db.add(
             InstrumentSlot(
                 song_id=song.id,
@@ -285,7 +285,11 @@ def create_manual_song(
                 display_name=slot_payload.display_name,
                 family=proposal.family,
                 is_vocal=proposal.is_vocal,
-                is_required=proposal.is_required,
+                is_required=(
+                    proposal.is_required
+                    if slot_payload.is_required is None
+                    else slot_payload.is_required
+                ),
                 position=position,
                 admin_notes="",
             )

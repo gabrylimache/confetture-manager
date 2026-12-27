@@ -1,5 +1,6 @@
 """Admin workspace and derived analytics schemas."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel
@@ -18,6 +19,8 @@ class WorkspaceAssignmentRead(BaseModel):
     musician_id: int
     musician_name: str
     is_locked: bool
+    # Motivo in una riga se l'ha scelta l'algoritmo (01 §4, "perché").
+    reason: str | None = None
 
 
 class WorkspaceCandidateRead(BaseModel):
@@ -28,8 +31,6 @@ class WorkspaceCandidateRead(BaseModel):
 class WorkspaceExtraCandidateRead(BaseModel):
     musician_id: int
     musician_name: str
-    reliability: float
-    reliability_band: int
     load: int
     family_average_load: float
     load_delta: float
@@ -37,7 +38,6 @@ class WorkspaceExtraCandidateRead(BaseModel):
 
 
 class WorkspaceExtraGroupRead(BaseModel):
-    reliability_band: int
     load_delta: float
     candidates: list[WorkspaceExtraCandidateRead]
 
@@ -93,7 +93,7 @@ class WorkspaceMusicianRead(BaseModel):
     email: str | None
     declared_instruments_raw: str
     admin_notes: str
-    reliability: float
+    max_songs: int | None
     suggested_song_limit: int | None
     is_organizer: bool
     load: int
@@ -150,6 +150,25 @@ class WorkspaceCriticalRead(BaseModel):
     options: list[WorkspaceCriticalOptionRead]
 
 
+class WorkspaceProposalSlotRead(BaseModel):
+    id: int
+    display_name: str
+    family: str
+    candidates: list[str]
+
+
+class WorkspaceProposalRead(BaseModel):
+    """Canzone proposta da un utente, in attesa di decisione (06 §11.3)."""
+
+    id: int
+    title: str
+    link: str | None
+    public_notes: str
+    proposed_by: str | None
+    created_at: datetime
+    slots: list[WorkspaceProposalSlotRead]
+
+
 class WorkspaceRead(BaseModel):
     confettura: WorkspaceConfetturaRead
     songs: list[WorkspaceSongRead]
@@ -160,3 +179,4 @@ class WorkspaceRead(BaseModel):
     slots_to_decide: list[WorkspaceSlotDecisionRead]
     critical: list[WorkspaceCriticalRead]
     extra_suggestions: list[WorkspaceExtraSuggestionRead]
+    proposals: list[WorkspaceProposalRead]

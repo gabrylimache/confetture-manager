@@ -12,6 +12,7 @@ from app.models import (
     ApplicationComment,
     Assignment,
     Confettura,
+    FavoriteSong,
     Import as CsvImport,
     InstrumentSlot,
     Musician,
@@ -26,6 +27,7 @@ from app.schemas.json_backup import (
     BackupApplicationComment,
     BackupAssignment,
     BackupConfettura,
+    BackupFavoriteSong,
     BackupImport,
     BackupMusician,
     BackupSlot,
@@ -94,6 +96,11 @@ def export_confettura_backup(db: Session, confettura_id: int) -> ConfetturaBacku
         AdminPreference.musician_id.in_(musician_ids),
         AdminPreference.song_id.in_(song_ids),
     )
+    favorites = related_rows(
+        FavoriteSong,
+        FavoriteSong.musician_id.in_(musician_ids),
+        FavoriteSong.song_id.in_(song_ids),
+    )
     assignments = related_rows(Assignment, Assignment.instrument_slot_id.in_(slot_ids))
     snapshots = list(
         db.scalars(
@@ -129,6 +136,10 @@ def export_confettura_backup(db: Session, confettura_id: int) -> ConfetturaBacku
         admin_preferences=[
             BackupAdminPreference.model_validate(row, from_attributes=True)
             for row in preferences
+        ],
+        favorite_songs=[
+            BackupFavoriteSong.model_validate(row, from_attributes=True)
+            for row in favorites
         ],
         assignments=[
             BackupAssignment.model_validate(row, from_attributes=True)
@@ -186,6 +197,7 @@ def import_confettura_backup(
         event_date=source.event_date,
         form_url=source.form_url,
         is_public_current=source.is_public_current,
+        voting_open=source.voting_open,
         created_at=source.created_at,
         updated_at=source.updated_at,
     )
@@ -224,6 +236,8 @@ def import_confettura_backup(
                 almost_rule=item.almost_rule,
                 is_hidden=item.is_hidden,
                 is_admin_validated=item.is_admin_validated,
+                proposal_status=item.proposal_status,
+                link=item.link,
                 created_at=item.created_at,
                 updated_at=item.updated_at,
             )
@@ -260,16 +274,24 @@ def import_confettura_backup(
                 short_name=item.short_name,
                 email=item.email,
                 declared_instruments_raw=item.declared_instruments_raw,
-                reliability=item.reliability,
+                max_songs=item.max_songs,
                 suggested_song_limit=item.suggested_song_limit,
                 is_organizer=item.is_organizer,
                 admin_notes=item.admin_notes,
+                general_comment=item.general_comment,
+                voted_at=item.voted_at,
                 created_at=item.created_at,
                 updated_at=item.updated_at,
             )
             db.add(row)
             db.flush()
             musician_ids[item.id] = row.id
+
+        for item in backup.songs:
+            if item.proposed_by_musician_id is not None:
+                db.get(Song, song_ids[item.id]).proposed_by_musician_id = musician_ids[
+                    item.proposed_by_musician_id
+                ]
 
         db.add_all(
             [
@@ -303,10 +325,20 @@ def import_confettura_backup(
         )
         db.add_all(
             [
+                FavoriteSong(
+                    musician_id=musician_ids[item.musician_id],
+                    song_id=song_ids[item.song_id],
+                )
+                for item in backup.favorite_songs
+            ]
+        )
+        db.add_all(
+            [
                 Assignment(
                     instrument_slot_id=slot_ids[item.instrument_slot_id],
                     musician_id=musician_ids[item.musician_id],
                     is_locked=item.is_locked,
+                    reason=item.reason,
                     created_at=item.created_at,
                     updated_at=item.updated_at,
                 )

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  ArrowLeft,
   CalendarDays,
   ExternalLink,
   FileDown,
@@ -12,6 +13,7 @@ import {
 import { lazy, Suspense, type FormEvent, useRef, useState } from 'react'
 import {
   BrowserRouter,
+  Link,
   Navigate,
   Outlet,
   Route,
@@ -53,8 +55,13 @@ import type { paths } from '@/lib/api-types'
 import { ConfetturaCsvImportPage } from '@/pages/ConfetturaCsvImportPage'
 import { ConfetturaFamiliesPage } from '@/pages/ConfetturaFamiliesPage'
 import { ConfetturaStructurePage } from '@/pages/ConfetturaStructurePage'
+import { PublicSetlistPage } from '@/pages/PublicSetlistPage'
+import { UserConfetturaPage } from '@/pages/user/UserConfetturaPage'
+import { UserHomePage } from '@/pages/user/UserHomePage'
+import { UserLayout } from '@/pages/user/UserLayout'
 import { ThemeProvider } from "@/components/ui/theme-provider"
 import { ModeToggle } from "@/components/ui/mode-toggle"
+import { NotificationBell } from "@/components/notification-bell"
 
 const ConfetturaWorkspacePage = lazy(() =>
   import('@/pages/ConfetturaWorkspacePage').then(({ ConfetturaWorkspacePage }) => ({
@@ -88,7 +95,7 @@ function LoginRoute() {
     return <LoadingScreen />
   }
   if (user) {
-    return <Navigate to="/" replace />
+    return <Navigate to="/admin" replace />
   }
 
   const serverUnavailable =
@@ -106,13 +113,13 @@ function ProtectedRoute() {
     return <LoadingScreen />
   }
   if (error instanceof ApiError && error.status === 401) {
-    return <Navigate to="/login" replace />
+    return <Navigate to="/admin/login" replace />
   }
   if (error) {
     return <ConnectionError />
   }
   if (!user) {
-    return <Navigate to="/login" replace />
+    return <Navigate to="/admin/login" replace />
   }
 
   return <Outlet context={user} />
@@ -162,7 +169,7 @@ function LoginPage({ serverUnavailable }: { serverUnavailable: boolean }) {
     },
     onSuccess: (user) => {
       queryClient.setQueryData(authQueryKey, user)
-      navigate('/', { replace: true })
+      navigate('/admin', { replace: true })
     },
   })
 
@@ -248,6 +255,18 @@ function LoginPage({ serverUnavailable }: { serverUnavailable: boolean }) {
         <p className="mt-6 text-center text-xs text-muted-foreground">
           Area riservata agli organizzatori
         </p>
+
+        <Button
+          asChild
+          className="mt-8 h-14 w-full text-base font-semibold"
+          size="lg"
+          variant="secondary"
+        >
+          <Link to="/">
+            <ArrowLeft className="size-5" />
+            Torna alle Confetture
+          </Link>
+        </Button>
       </div>
     </main>
   )
@@ -333,7 +352,7 @@ function HomePage() {
       setImportConflictOpen(false)
       setPendingImportBackup(null)
       toast.success('Backup JSON ripristinato.')
-      navigate(`/confetture/${confettura.id}/workspace`)
+      navigate(`/admin/confetture/${confettura.id}/workspace`)
     },
     onError: (error, variables) => {
       if (
@@ -370,7 +389,7 @@ function HomePage() {
     onSuccess: () => {
       queryClient.setQueryData(authQueryKey, null)
       toast.success('Hai effettuato la disconnessione.')
-      navigate('/login', { replace: true })
+      navigate('/admin/login', { replace: true })
     },
     onError: () => {
       toast.error('Non è stato possibile uscire. Riprova.')
@@ -393,6 +412,7 @@ function HomePage() {
             <span className="hidden text-sm text-muted-foreground sm:inline">
               {user?.username}
             </span>
+            <NotificationBell />
             <ModeToggle />
             <Button
               disabled={logout.isPending}
@@ -523,8 +543,10 @@ function HomePage() {
                         }
                       >
                         {confettura.is_public_current
-                          ? 'Pubblica corrente'
-                          : 'In preparazione'}
+                          ? confettura.voting_open
+                            ? 'Attuale · votazioni aperte'
+                            : 'Attuale · votazioni chiuse'
+                          : 'Archiviata'}
                       </span>
                     </div>
                     <CardDescription className="flex items-center gap-2">
@@ -553,7 +575,7 @@ function HomePage() {
                     <Button
                       className="flex-1"
                       onClick={() =>
-                        navigate(`/confetture/${confettura.id}/workspace`)
+                        navigate(`/admin/confetture/${confettura.id}/workspace`)
                       }
                       size="sm"
                     >
@@ -562,7 +584,7 @@ function HomePage() {
                     <Button
                       className="flex-1"
                       onClick={() =>
-                        navigate(`/confetture/${confettura.id}/structure`)
+                        navigate(`/admin/confetture/${confettura.id}/structure`)
                       }
                       size="sm"
                       variant="outline"
@@ -748,6 +770,7 @@ function ConfetturaFormDialog({
   const [isPublicCurrent, setIsPublicCurrent] = useState(
     confettura?.is_public_current ?? false,
   )
+  const [votingOpen, setVotingOpen] = useState(confettura?.voting_open ?? true)
   const [formError, setFormError] = useState<string | null>(null)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -759,6 +782,7 @@ function ConfetturaFormDialog({
         event_date: eventDate,
         form_url: formUrl.trim() || null,
         is_public_current: isPublicCurrent,
+        voting_open: votingOpen,
       })
     } catch (saveError) {
       setFormError(
@@ -821,12 +845,25 @@ function ConfetturaFormDialog({
               type="checkbox"
             />
             <span className="space-y-1">
-              <span className="block text-sm font-medium">
-                Pubblica corrente
-              </span>
+              <span className="block text-sm font-medium">Attuale</span>
               <span className="block text-xs leading-5 text-muted-foreground">
-                Solo una Confettura può essere pubblica corrente. Se disattivato,
-                resta in preparazione.
+                È quella che gli utenti votano e modificano. Segnarla come
+                attuale archivia automaticamente quella attuale di prima.
+              </span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+            <input
+              checked={votingOpen}
+              className="mt-1 size-4 accent-primary"
+              onChange={(event) => setVotingOpen(event.target.checked)}
+              type="checkbox"
+            />
+            <span className="space-y-1">
+              <span className="block text-sm font-medium">Votazioni aperte</span>
+              <span className="block text-xs leading-5 text-muted-foreground">
+                Se disattivato, gli utenti non possono più inviare il form di
+                voto di questa Confettura.
               </span>
             </span>
           </label>
@@ -860,29 +897,34 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route element={<ProtectedRoute />}>
-          <Route element={<HomePage />} path="/" />
+          <Route element={<HomePage />} path="/admin" />
           <Route
             element={
               <Suspense fallback={<LoadingScreen />}>
                 <ConfetturaWorkspacePage />
               </Suspense>
             }
-            path="/confetture/:id/workspace"
+            path="/admin/confetture/:id/workspace"
           />
           <Route
             element={<ConfetturaStructurePage />}
-            path="/confetture/:id/structure"
+            path="/admin/confetture/:id/structure"
           />
           <Route
             element={<ConfetturaFamiliesPage />}
-            path="/confetture/:id/families"
+            path="/admin/confetture/:id/families"
           />
           <Route
             element={<ConfetturaCsvImportPage />}
-            path="/confetture/:id/csv"
+            path="/admin/confetture/:id/csv"
           />
         </Route>
-        <Route element={<LoginRoute />} path="/login" />
+        <Route element={<LoginRoute />} path="/admin/login" />
+        <Route element={<PublicSetlistPage />} path="/scaletta" />
+        <Route element={<UserLayout />}>
+          <Route element={<UserHomePage />} path="/" />
+          <Route element={<UserConfetturaPage />} path="/confetture/:id" />
+        </Route>
         <Route element={<Navigate replace to="/" />} path="*" />
       </Routes>
       <Toaster position="top-right" />

@@ -137,7 +137,7 @@ In pratica:
 **Punti importanti:**
 
 - L'aggiornamento avviene **solo** quando premi "Pubblica sul sito": il tuo PC può restare spento in ogni altro momento, senza che il sito pubblico ne risenta — mostra semplicemente l'ultimo contenuto ricevuto.
-- Il repository pubblico contiene **esclusivamente** ciò che è già pensato per essere pubblico (nomi dei musicisti, scaletta, PDF): nessun dato privato (e-mail, affidabilità, note interne, candidature) lascia mai questa applicazione.
+- Il repository pubblico contiene **esclusivamente** ciò che è già pensato per essere pubblico (nomi dei musicisti, scaletta, PDF): nessun dato privato (e-mail, note interne, candidature) lascia mai questa applicazione.
 - Il token di pubblicazione è **limitato al solo repository pubblico** (permesso "Contents: Read and write", nient'altro) e resta sempre nel tuo `.env` locale, mai nel repo pubblico.
 - Se il sito pubblico risultasse mai disallineato, la correzione è sempre la stessa: tornare qui e premere di nuovo "Pubblica sul sito". Non si modifica mai `confetture-pubblico` a mano.
 

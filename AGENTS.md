@@ -44,7 +44,7 @@ Se trovi una contraddizione o un dubbio: **fermati e chiedi**, non inventare. No
 - Gli **snapshot** sono immutabili; il PDF si genera solo da uno snapshot.
 - Un solo CSV per Confettura; il CSV originale si conserva **nel database**.
 - Non normalizzare o correggere automaticamente i nomi dei musicisti né i nomi degli slot.
-- Dati privati (e-mail, affidabilità, note admin, candidature, CSV) non compaiono mai in snapshot, PDF o API pubbliche.
+- Dati privati (e-mail, note admin, «Ci tengo», massimo brani, candidature, CSV) non compaiono mai in snapshot, PDF o API pubbliche.
 
 ## Come lavorare
 

@@ -1,31 +1,40 @@
 from app.models.admin_access_log import AdminAccessLog
 from app.models.domain import (
+    AdminNotification,
+    AdminNotificationSong,
     AdminPreference,
     Application,
     ApplicationComment,
     Assignment,
     Confettura,
+    FavoriteSong,
     Import,
     InstrumentSlot,
     Musician,
     PublishedSnapshot,
     Song,
     UndoState,
+    official_song,
 )
-from app.models.user import User
+from app.models.user import SiteUser, User
 
 __all__ = [
     "AdminAccessLog",
+    "AdminNotification",
+    "AdminNotificationSong",
     "AdminPreference",
     "Application",
     "ApplicationComment",
     "Assignment",
     "Confettura",
+    "FavoriteSong",
     "Import",
     "InstrumentSlot",
     "Musician",
     "PublishedSnapshot",
+    "SiteUser",
     "Song",
     "UndoState",
+    "official_song",
     "User",
 ]

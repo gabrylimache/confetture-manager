@@ -91,7 +91,6 @@ def backup_client(
             short_name="Ada M.",
             email="ada@example.test",
             declared_instruments_raw="Chitarra, Voce",
-            reliability=4.5,
             suggested_song_limit=3,
             is_organizer=True,
             admin_notes="Nota musicista",
@@ -274,3 +273,26 @@ def test_json_backup_endpoints_require_authentication(
     client, _test_session = auth_client
     assert client.get("/api/confetture/1/export/json").status_code == 401
     assert client.post("/api/confetture/import/json", json={}).status_code == 401
+
+
+def test_json_backup_from_before_fair_algorithm_still_imports(
+    backup_client: tuple[TestClient, sessionmaker[Session], int],
+) -> None:
+    client, _test_session, source_id = backup_client
+    backup = client.get(f"/api/confetture/{source_id}/export/json").json()
+    assert "reliability" not in backup["musicians"][0]
+    assert "favorite_songs" in backup
+
+    # Un backup esportato prima della rimozione dell'affidabilità.
+    for musician in backup["musicians"]:
+        musician["reliability"] = 7.5
+        musician.pop("max_songs", None)
+    backup.pop("favorite_songs")
+    for assignment in backup["assignments"]:
+        assignment.pop("reason", None)
+
+    response = client.post(
+        "/api/confetture/import/json",
+        json={"backup": backup, "name_override": "Backup vecchio"},
+    )
+    assert response.status_code == 201, response.text

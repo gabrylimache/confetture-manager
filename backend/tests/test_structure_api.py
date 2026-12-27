@@ -474,3 +474,76 @@ def test_structure_endpoints_require_authentication(
         ).status_code
         == 401
     )
+
+
+def test_manual_song_slots_keep_explicit_family_with_free_names(
+    logged_in_client: TestClient,
+) -> None:
+    client = logged_in_client
+    confettura_id = create_confettura(client)
+    response = client.post(
+        f"/api/confetture/{confettura_id}/structure/manual-song",
+        json={
+            "title": "Brano con suggerimenti",
+            "slots": [
+                {"display_name": "Acustica", "family": "Chitarra"},
+                {"display_name": "Seconda voce", "family": " Cori "},
+                {"display_name": "Tamburello", "family": "Shaker/Tamburello"},
+                {"display_name": "Basso"},
+            ],
+        },
+    )
+
+    assert response.status_code == 201
+    assert [
+        (slot["display_name"], slot["family"], slot["is_vocal"])
+        for slot in response.json()["slots"]
+    ] == [
+        ("Acustica", "Chitarra", False),
+        ("Seconda voce", "Cori", True),
+        ("Tamburello", "Shaker/Tamburello", False),
+        ("Basso", "Basso", False),
+    ]
+
+
+def test_manual_song_can_be_created_without_slots(
+    logged_in_client: TestClient,
+) -> None:
+    client = logged_in_client
+    confettura_id = create_confettura(client)
+    response = client.post(
+        f"/api/confetture/{confettura_id}/structure/manual-song",
+        json={"title": "Brano senza slot", "slots": []},
+    )
+    assert response.status_code == 201
+    assert response.json()["slots"] == []
+
+
+def test_manual_song_slots_keep_order_and_explicit_required_flag(
+    logged_in_client: TestClient,
+) -> None:
+    client = logged_in_client
+    confettura_id = create_confettura(client)
+    response = client.post(
+        f"/api/confetture/{confettura_id}/structure/manual-song",
+        json={
+            "title": "Brano ordinato",
+            "slots": [
+                {"display_name": "Voce", "family": "Voce", "is_required": True},
+                {"display_name": "Sax", "family": "Sax", "is_required": False},
+                {"display_name": "Batteria (opzionale)", "is_required": True},
+                {"display_name": "Basso"},
+            ],
+        },
+    )
+
+    assert response.status_code == 201
+    assert [
+        (slot["display_name"], slot["is_required"], slot["position"])
+        for slot in response.json()["slots"]
+    ] == [
+        ("Voce", True, 0),
+        ("Sax", False, 1),
+        ("Batteria (opzionale)", True, 2),
+        ("Basso", True, 3),
+    ]
