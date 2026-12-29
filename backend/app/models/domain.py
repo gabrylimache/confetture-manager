@@ -38,6 +38,8 @@ class Confettura(Base):
     name: Mapped[str] = mapped_column(String(200), unique=True)
     event_date: Mapped[date] = mapped_column(Date)
     form_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Link alla playlist dei brani, mostrato in alto nella pagina utente.
+    playlist_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_public_current: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )

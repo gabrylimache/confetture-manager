@@ -1064,6 +1064,8 @@ export interface components {
             event_date: string;
             /** Form Url */
             form_url: string | null;
+            /** Playlist Url */
+            playlist_url?: string | null;
             /** Is Public Current */
             is_public_current: boolean;
             /**
@@ -1380,6 +1382,8 @@ export interface components {
             event_date: string;
             /** Form Url */
             form_url?: string | null;
+            /** Playlist Url */
+            playlist_url?: string | null;
             /**
              * Is Public Current
              * @default false
@@ -1404,6 +1408,8 @@ export interface components {
             event_date: string;
             /** Form Url */
             form_url: string | null;
+            /** Playlist Url */
+            playlist_url: string | null;
             /** Is Public Current */
             is_public_current: boolean;
             /** Voting Open */
@@ -1427,6 +1433,8 @@ export interface components {
             event_date?: string | null;
             /** Form Url */
             form_url?: string | null;
+            /** Playlist Url */
+            playlist_url?: string | null;
             /** Is Public Current */
             is_public_current?: boolean | null;
             /** Voting Open */
@@ -1890,6 +1898,8 @@ export interface components {
             status: "current" | "archived";
             /** Has Setlist */
             has_setlist: boolean;
+            /** Playlist Url */
+            playlist_url: string | null;
         };
         /** PublicMusicianRead */
         PublicMusicianRead: {
@@ -3103,6 +3113,7 @@ export interface operations {
         parameters: {
             query?: {
                 musician_id?: number | null;
+                mine?: boolean;
             };
             header?: never;
             path: {

@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { RefreshCw } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -137,6 +138,29 @@ function UserPicker() {
   )
 }
 
+// Da telefono non c'è un modo comodo per ricaricare: ricarica i dati della pagina.
+function RefreshButton() {
+  const queryClient = useQueryClient()
+  const fetching = useIsFetching() > 0
+  return (
+    <Button
+      aria-label="Aggiorna la pagina"
+      className="sm:hidden"
+      disabled={fetching}
+      onClick={() =>
+        void queryClient
+          .refetchQueries({ type: 'active' })
+          .then(() => toast.success('Pagina aggiornata.'))
+      }
+      size="icon"
+      title="Aggiorna"
+      variant="outline"
+    >
+      <RefreshCw className={fetching ? 'animate-spin' : undefined} />
+    </Button>
+  )
+}
+
 // Layout dell'area utenti: senza utente in sessione mostra solo la modale (06 §2).
 export function UserLayout() {
   const queryClient = useQueryClient()
@@ -176,6 +200,7 @@ export function UserLayout() {
                 </Button>
               </>
             ) : null}
+            <RefreshButton />
             <ModeToggle />
           </div>
         </div>

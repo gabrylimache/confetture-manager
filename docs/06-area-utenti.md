@@ -214,6 +214,13 @@ L'algoritmo continua a leggere le stesse tabelle di oggi, quindi funziona sui vo
 - `songs.proposed_by_musician_id` (musicista dell'utente, creato se serve) e `songs.link`; la nota va in `songs.public_notes`.
 - Brano "ufficiale" = `proposal_status` vuoto o `accepted`.
 
+### 11.4b Playlist, PDF e aggiornamento (decisi il 2026-12-29)
+
+- L'admin inserisce un **link della playlist** nella modifica della Confettura (`confetture.playlist_url`, facoltativo). In alto nella pagina utente compare «Ascolta la playlist», visibile a tutti, anche prima del voto.
+- Sempre in alto, due pulsanti PDF: **«Scaletta (PDF)»** e **«Solo i miei brani (PDF)»**. Usano l'**ultima scaletta pubblicata** dall'admin (i PDF si generano solo dagli snapshot); finché non c'è una pubblicazione restano disattivati. Sono visibili anche prima del voto (scelta esplicita: il PDF pubblicato non è il voto alla cieca).
+- `GET /api/public/confetture/{id}/pdf?mine=true` usa il musicista dell'utente in sessione; senza brani risponde 404.
+- Da telefono, nell'intestazione, un pulsante **«Aggiorna»** ricarica i dati della pagina.
+
 ### 11.5 Non incluso in questa fetta
 
 - Aggiungere strumenti a un brano già ufficiale (§3, punto 2): resta da fare.

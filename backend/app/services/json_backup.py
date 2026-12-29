@@ -196,6 +196,7 @@ def import_confettura_backup(
         name=new_name,
         event_date=source.event_date,
         form_url=source.form_url,
+        playlist_url=source.playlist_url,
         is_public_current=source.is_public_current,
         voting_open=source.voting_open,
         created_at=source.created_at,

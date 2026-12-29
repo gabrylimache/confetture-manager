@@ -15,6 +15,7 @@ class ConfetturaCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     event_date: date
     form_url: HttpUrl | None = None
+    playlist_url: HttpUrl | None = None
     is_public_current: bool = False
     voting_open: bool = True
 
@@ -31,6 +32,7 @@ class ConfetturaUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     event_date: date | None = None
     form_url: HttpUrl | None = None
+    playlist_url: HttpUrl | None = None
     is_public_current: bool | None = None
     voting_open: bool | None = None
 
@@ -61,6 +63,7 @@ class ConfetturaRead(BaseModel):
     name: str
     event_date: date
     form_url: str | None
+    playlist_url: str | None
     is_public_current: bool
     voting_open: bool
     created_at: datetime

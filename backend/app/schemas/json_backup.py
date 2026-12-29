@@ -20,6 +20,7 @@ class BackupConfettura(BackupModel):
     name: str = Field(min_length=1, max_length=200)
     event_date: date
     form_url: str | None
+    playlist_url: str | None = None
     is_public_current: bool
     voting_open: bool = True
     created_at: datetime

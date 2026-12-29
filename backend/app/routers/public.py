@@ -80,6 +80,7 @@ class PublicConfetturaRead(BaseModel):
     event_date: date
     status: Literal["current", "archived"]
     has_setlist: bool
+    playlist_url: str | None
 
 
 class PublicSlotRead(BaseModel):
@@ -215,6 +216,7 @@ def list_public_confetture(
             event_date=confettura.event_date,
             status="current" if confettura.is_public_current else "archived",
             has_setlist=confettura.id in with_snapshot,
+            playlist_url=confettura.playlist_url,
         )
         for confettura in confetture
     ]
@@ -283,9 +285,19 @@ def read_public_setlist(
 def download_public_pdf(
     confettura_id: int,
     musician_id: int | None = Query(default=None, gt=0),
-    _user: SiteUser = Depends(get_site_user),
+    mine: bool = Query(default=False),
+    user: SiteUser = Depends(get_site_user),
     db: Session = Depends(get_db),
 ) -> Response:
+    if mine:
+        # «Solo i miei brani»: il musicista dell'utente in questa Confettura.
+        musician = _user_musician(db, confettura_id, user)
+        if musician is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Non hai ancora brani in questa Confettura.",
+            )
+        musician_id = musician.id
     try:
         content, filename = generate_latest_snapshot_pdf(db, confettura_id, musician_id)
     except LookupError as error:

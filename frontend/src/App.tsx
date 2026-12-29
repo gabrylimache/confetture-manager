@@ -767,6 +767,7 @@ function ConfetturaFormDialog({
   const [name, setName] = useState(confettura?.name ?? '')
   const [eventDate, setEventDate] = useState(confettura?.event_date ?? '')
   const [formUrl, setFormUrl] = useState(confettura?.form_url ?? '')
+  const [playlistUrl, setPlaylistUrl] = useState(confettura?.playlist_url ?? '')
   const [isPublicCurrent, setIsPublicCurrent] = useState(
     confettura?.is_public_current ?? false,
   )
@@ -781,6 +782,7 @@ function ConfetturaFormDialog({
         name: name.trim(),
         event_date: eventDate,
         form_url: formUrl.trim() || null,
+        playlist_url: playlistUrl.trim() || null,
         is_public_current: isPublicCurrent,
         voting_open: votingOpen,
       })
@@ -836,6 +838,19 @@ function ConfetturaFormDialog({
               type="url"
               value={formUrl}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="confettura-playlist-url">Link della playlist (opzionale)</Label>
+            <Input
+              id="confettura-playlist-url"
+              onChange={(event) => setPlaylistUrl(event.target.value)}
+              placeholder="https://open.spotify.com/playlist/…"
+              type="url"
+              value={playlistUrl}
+            />
+            <p className="text-xs text-muted-foreground">
+              Gli utenti lo vedono in alto nella pagina della Confettura.
+            </p>
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
             <input
