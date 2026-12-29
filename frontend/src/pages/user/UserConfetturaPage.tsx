@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, TriangleAlert } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
+import { ConfetturaLinks } from '@/components/confettura-links'
 import { SetlistView } from '@/components/setlist-view'
 import { Button } from '@/components/ui/button'
 import {
@@ -34,9 +35,13 @@ function formatDateTime(value: string): string {
 function CurrentConfettura({
   confetturaId,
   name,
+  playlistUrl,
+  hasSetlist,
 }: {
   confetturaId: number
   name: string
+  playlistUrl: string | null
+  hasSetlist: boolean
 }) {
   const ballot = useQuery({
     queryKey: ballotKey(confetturaId),
@@ -62,6 +67,11 @@ function CurrentConfettura({
     <>
       <p className="text-sm font-medium text-muted-foreground">CONFETTURA ATTUALE</p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{name}</h1>
+      <ConfetturaLinks
+        confetturaId={confetturaId}
+        hasSetlist={hasSetlist}
+        playlistUrl={playlistUrl}
+      />
 
       {showForm ? (
         <div className="mt-6 flex items-start gap-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm">
@@ -137,7 +147,12 @@ export function UserConfetturaPage() {
       ) : !confettura ? (
         <p className="text-muted-foreground">Confettura non trovata.</p>
       ) : !isArchived ? (
-        <CurrentConfettura confetturaId={confettura.id} name={confettura.name} />
+        <CurrentConfettura
+          confetturaId={confettura.id}
+          hasSetlist={confettura.has_setlist}
+          name={confettura.name}
+          playlistUrl={confettura.playlist_url}
+        />
       ) : !confettura.has_setlist ? (
         <p className="text-muted-foreground">
           La scaletta di questa Confettura non è disponibile.

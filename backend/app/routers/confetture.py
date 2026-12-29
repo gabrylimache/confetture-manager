@@ -78,6 +78,7 @@ def create_confettura(
         name=payload.name,
         event_date=payload.event_date,
         form_url=str(payload.form_url) if payload.form_url else None,
+        playlist_url=str(payload.playlist_url) if payload.playlist_url else None,
         is_public_current=payload.is_public_current,
         voting_open=payload.voting_open,
     )
@@ -167,8 +168,9 @@ def update_confettura(
 ) -> Confettura:
     confettura = _get_confettura_or_404(db, confettura_id)
     updates = payload.model_dump(exclude_unset=True)
-    if "form_url" in updates and updates["form_url"] is not None:
-        updates["form_url"] = str(updates["form_url"])
+    for field in ("form_url", "playlist_url"):
+        if field in updates and updates[field] is not None:
+            updates[field] = str(updates[field])
     if updates.get("is_public_current"):
         _archive_other_current(db, keep_id=confettura.id)
     for field, value in updates.items():

@@ -793,3 +793,76 @@ def test_song_proposal_lifecycle(auth_client: Client) -> None:
         ]
     closed = client.post(f"{base}/song-proposals", json={"title": "Chiusa"})
     assert closed.status_code == 409
+
+
+# --- Playlist e PDF nella Confettura attuale (richiesta 2026-12-29) ----------
+
+
+def test_playlist_link_and_personal_pdf_of_current_confettura(
+    auth_client: Client,
+) -> None:
+    from app.models import Musician
+
+    client, test_session = auth_client
+    _admin_login(client, test_session)
+    created = client.post(
+        "/api/confetture",
+        json={
+            "name": "Serata di prova",
+            "event_date": "2026-05-01",
+            "is_public_current": True,
+            "playlist_url": "https://example.com/playlist",
+        },
+    )
+    assert created.status_code == 201
+    confettura_id = created.json()["id"]
+    assert created.json()["playlist_url"] == "https://example.com/playlist"
+    user_id = _select_user(client, "Zeta Rossi")
+
+    [listed] = client.get("/api/public/confetture").json()
+    assert listed["playlist_url"] == "https://example.com/playlist"
+    assert listed["has_setlist"] is False
+    url = f"/api/public/confetture/{confettura_id}/pdf"
+    assert client.get(url).status_code == 404
+    assert client.get(f"{url}?mine=true").status_code == 404
+
+    with test_session() as db:
+        musician = Musician(
+            confettura_id=confettura_id,
+            full_name="Zeta Rossi",
+            declared_instruments_raw="",
+            admin_notes="",
+            site_user_id=user_id,
+        )
+        db.add(musician)
+        db.flush()
+        db.add(
+            PublishedSnapshot(
+                confettura_id=confettura_id,
+                kind="provisional",
+                schema_version=1,
+                snapshot_json=SNAPSHOT_JSON.replace(
+                    '"assignee_id": 7', f'"assignee_id": {musician.id}'
+                ),
+                published_at=datetime(2026, 4, 30, 20, 0, tzinfo=timezone.utc),
+            )
+        )
+        db.commit()
+
+    full = client.get(url)
+    assert full.status_code == 200
+    assert full.headers["content-type"] == "application/pdf"
+    mine = client.get(f"{url}?mine=true")
+    assert mine.status_code == 200
+    assert mine.content.startswith(b"%PDF")
+    assert "Zeta" in mine.headers["content-disposition"]
+
+    # L'admin può togliere il link.
+    client.post(
+        "/api/auth/login",
+        json={"username": "admin", "password": "correct horse battery"},
+    )
+    patched = client.patch(
+        f"/api/confetture/{confettura_id}", json={"playlist_url": None}
+    )
+    assert patched.json()["playlist_url"] is None
