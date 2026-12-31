@@ -866,3 +866,66 @@ def test_playlist_link_and_personal_pdf_of_current_confettura(
         f"/api/confetture/{confettura_id}", json={"playlist_url": None}
     )
     assert patched.json()["playlist_url"] is None
+
+
+def _add_confettura(
+    client: Client, name: str, *, current: bool, published: bool
+) -> int:
+    with client[1]() as db:
+        confettura = Confettura(
+            name=name,
+            event_date=date(2026, 5, 1),
+            is_public_current=current,
+            playlist_url="https://example.test/playlist",
+        )
+        db.add(confettura)
+        db.flush()
+        if published:
+            db.add(
+                PublishedSnapshot(
+                    confettura_id=confettura.id,
+                    kind="provisional",
+                    schema_version=1,
+                    snapshot_json=SNAPSHOT_JSON,
+                    published_at=datetime(2026, 4, 1, tzinfo=timezone.utc),
+                )
+            )
+        db.commit()
+        return confettura.id
+
+
+def test_current_setlist_is_readable_without_a_user(auth_client: Client) -> None:
+    client, _ = auth_client
+    archived_id = _add_confettura(auth_client, "Vecchia", current=False, published=True)
+    empty = {"confettura_name": None, "playlist_url": None, "setlist": None}
+    assert client.get("/api/public/current-setlist").json() == empty
+    assert client.get("/api/public/current-setlist/pdf").status_code == 404
+
+    current_id = _add_confettura(auth_client, "Attuale", current=True, published=True)
+    data = client.get("/api/public/current-setlist").json()
+    assert data["confettura_name"] == "Attuale"
+    assert data["playlist_url"] == "https://example.test/playlist"
+    assert data["setlist"]["confettura_id"] == current_id
+    assert data["setlist"]["snapshot_kind"] == "provisional"
+    pdf = client.get("/api/public/current-setlist/pdf", params={"style": "color"})
+    assert pdf.status_code == 200
+    assert pdf.content.startswith(b"%PDF-")
+
+    # Tutto il resto richiede ancora un utente.
+    for path in (
+        f"{archived_id}/setlist",
+        f"{current_id}/setlist",
+        f"{current_id}/pdf",
+        f"{current_id}/ballot",
+        f"{current_id}/overview",
+    ):
+        assert client.get(f"/api/public/confetture/{path}").status_code == 401
+
+
+def test_current_setlist_not_published_yet(auth_client: Client) -> None:
+    client, _ = auth_client
+    _add_confettura(auth_client, "Attuale", current=True, published=False)
+    data = client.get("/api/public/current-setlist").json()
+    assert data["confettura_name"] == "Attuale"
+    assert data["setlist"] is None
+    assert client.get("/api/public/current-setlist/pdf").status_code == 404

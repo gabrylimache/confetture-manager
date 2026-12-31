@@ -61,6 +61,22 @@ export async function fetchPublicSetlist(
   return (await response.json()) as PublicSetlist
 }
 
+export type CurrentSetlist =
+  paths['/api/public/current-setlist']['get']['responses'][200]['content']['application/json']
+
+export const currentSetlistKey = ['public', 'current-setlist']
+
+// Scaletta della Confettura attuale: non serve scegliere un utente.
+export async function fetchCurrentSetlist(): Promise<CurrentSetlist> {
+  const response = await apiFetch('/api/public/current-setlist')
+  return (await response.json()) as CurrentSetlist
+}
+
+export function currentSetlistPdfUrl(musicianId?: number): string {
+  const base = '/api/public/current-setlist/pdf'
+  return musicianId === undefined ? base : `${base}?musician_id=${musicianId}`
+}
+
 export function publicPdfUrl(confetturaId: number, musicianId?: number): string {
   const base = `/api/public/confetture/${confetturaId}/pdf`
   return musicianId === undefined ? base : `${base}?musician_id=${musicianId}`

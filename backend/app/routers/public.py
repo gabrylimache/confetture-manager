@@ -42,11 +42,16 @@ from app.services.song_proposals import (
     delete_proposal,
     update_proposal,
 )
-from app.services.pdf import generate_latest_snapshot_pdf, pdf_content_disposition
+from app.services.pdf import (
+    PdfStyle,
+    generate_latest_snapshot_pdf,
+    pdf_content_disposition,
+)
 
 router = APIRouter(prefix="/api/public", tags=["public"])
 
 SESSION_KEY = "site_user_id"
+SESSION_CREATED_KEY = "site_user_created"
 
 
 class SiteUserRead(BaseModel):
@@ -112,15 +117,39 @@ class PublicSetlistRead(BaseModel):
     musicians: list[PublicMusicianRead]
 
 
+class CurrentSetlistRead(BaseModel):
+    """Scaletta della Confettura attuale, visibile senza scegliere un utente."""
+
+    confettura_name: str | None
+    playlist_url: str | None
+    setlist: PublicSetlistRead | None
+
+
 def _user_read(user: SiteUser) -> SiteUserRead:
     return SiteUserRead(id=user.id, username=user.username)
 
 
-def get_site_user(request: Request, db: Session = Depends(get_db)) -> SiteUser:
+def _clear_session_user(request: Request) -> None:
+    request.session.pop(SESSION_KEY, None)
+    request.session.pop(SESSION_CREATED_KEY, None)
+
+
+def _session_user(request: Request, db: Session) -> SiteUser | None:
     user_id = request.session.get(SESSION_KEY)
     user = db.get(SiteUser, user_id) if isinstance(user_id, int) else None
+    # Gli id si possono ripetere (utente cancellato, database svuotato): la data
+    # di creazione evita che un vecchio cookie apra l'account di un altro.
+    created = request.session.get(SESSION_CREATED_KEY)
+    if user is not None and created != user.created_at.isoformat():
+        user = None
     if user is None:
-        request.session.pop(SESSION_KEY, None)
+        _clear_session_user(request)
+    return user
+
+
+def get_site_user(request: Request, db: Session = Depends(get_db)) -> SiteUser:
+    user = _session_user(request, db)
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Scegli il tuo utente per continuare.",
@@ -171,12 +200,8 @@ def create_site_user(
 
 @router.get("/session", response_model=CurrentSiteUser)
 def read_session(request: Request, db: Session = Depends(get_db)) -> CurrentSiteUser:
-    user_id = request.session.get(SESSION_KEY)
-    user = db.get(SiteUser, user_id) if isinstance(user_id, int) else None
-    if user is None:
-        request.session.pop(SESSION_KEY, None)
-        return CurrentSiteUser(user=None)
-    return CurrentSiteUser(user=_user_read(user))
+    user = _session_user(request, db)
+    return CurrentSiteUser(user=_user_read(user) if user is not None else None)
 
 
 @router.post("/session", response_model=CurrentSiteUser)
@@ -189,13 +214,14 @@ def select_site_user(
             status_code=status.HTTP_404_NOT_FOUND, detail="Utente non trovato."
         )
     request.session[SESSION_KEY] = user.id
+    request.session[SESSION_CREATED_KEY] = user.created_at.isoformat()
     return CurrentSiteUser(user=_user_read(user))
 
 
 @router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
 def leave_site_user(request: Request) -> Response:
     # Toglie solo l'utente pubblico: un'eventuale sessione admin resta.
-    request.session.pop(SESSION_KEY, None)
+    _clear_session_user(request)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -222,22 +248,7 @@ def list_public_confetture(
     ]
 
 
-@router.get("/confetture/{confettura_id}/setlist", response_model=PublicSetlistRead)
-def read_public_setlist(
-    confettura_id: int,
-    _user: SiteUser = Depends(get_site_user),
-    db: Session = Depends(get_db),
-) -> PublicSetlistRead:
-    if db.get(Confettura, confettura_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Confettura non trovata."
-        )
-    snapshot = _latest_snapshot(db, confettura_id)
-    if snapshot is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="La scaletta di questa Confettura non è ancora disponibile.",
-        )
+def _setlist_read(confettura_id: int, snapshot: PublishedSnapshot) -> PublicSetlistRead:
     content = PublishedSnapshotContentRead.model_validate_json(snapshot.snapshot_json)
     musicians: dict[int, str] = {}
     for song in content.songs:
@@ -281,25 +292,32 @@ def read_public_setlist(
     )
 
 
-@router.get("/confetture/{confettura_id}/pdf", response_class=Response)
-def download_public_pdf(
+@router.get("/confetture/{confettura_id}/setlist", response_model=PublicSetlistRead)
+def read_public_setlist(
     confettura_id: int,
-    musician_id: int | None = Query(default=None, gt=0),
-    mine: bool = Query(default=False),
-    user: SiteUser = Depends(get_site_user),
+    _user: SiteUser = Depends(get_site_user),
     db: Session = Depends(get_db),
+) -> PublicSetlistRead:
+    if db.get(Confettura, confettura_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Confettura non trovata."
+        )
+    snapshot = _latest_snapshot(db, confettura_id)
+    if snapshot is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="La scaletta di questa Confettura non è ancora disponibile.",
+        )
+    return _setlist_read(confettura_id, snapshot)
+
+
+def _pdf_response(
+    db: Session, confettura_id: int, musician_id: int | None, pdf_style: PdfStyle
 ) -> Response:
-    if mine:
-        # «Solo i miei brani»: il musicista dell'utente in questa Confettura.
-        musician = _user_musician(db, confettura_id, user)
-        if musician is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Non hai ancora brani in questa Confettura.",
-            )
-        musician_id = musician.id
     try:
-        content, filename = generate_latest_snapshot_pdf(db, confettura_id, musician_id)
+        content, filename = generate_latest_snapshot_pdf(
+            db, confettura_id, musician_id, pdf_style
+        )
     except LookupError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(error)
@@ -313,6 +331,63 @@ def download_public_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": pdf_content_disposition(filename)},
     )
+
+
+@router.get("/confetture/{confettura_id}/pdf", response_class=Response)
+def download_public_pdf(
+    confettura_id: int,
+    musician_id: int | None = Query(default=None, gt=0),
+    mine: bool = Query(default=False),
+    pdf_style: PdfStyle = Query(default="bw", alias="style"),
+    user: SiteUser = Depends(get_site_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    if mine:
+        # «Solo i miei brani»: il musicista dell'utente in questa Confettura.
+        musician = _user_musician(db, confettura_id, user)
+        if musician is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Non hai ancora brani in questa Confettura.",
+            )
+        musician_id = musician.id
+    return _pdf_response(db, confettura_id, musician_id, pdf_style)
+
+
+def _current_confettura(db: Session) -> Confettura | None:
+    return db.scalar(select(Confettura).where(Confettura.is_public_current.is_(True)))
+
+
+@router.get("/current-setlist", response_model=CurrentSetlistRead)
+def read_current_setlist(db: Session = Depends(get_db)) -> CurrentSetlistRead:
+    # Nessun utente richiesto: espone solo l'ultima scaletta pubblicata della
+    # Confettura attuale, mai le archiviate né i voti.
+    confettura = _current_confettura(db)
+    if confettura is None:
+        return CurrentSetlistRead(confettura_name=None, playlist_url=None, setlist=None)
+    snapshot = _latest_snapshot(db, confettura.id)
+    return CurrentSetlistRead(
+        confettura_name=confettura.name,
+        playlist_url=confettura.playlist_url,
+        setlist=(
+            _setlist_read(confettura.id, snapshot) if snapshot is not None else None
+        ),
+    )
+
+
+@router.get("/current-setlist/pdf", response_class=Response)
+def download_current_setlist_pdf(
+    musician_id: int | None = Query(default=None, gt=0),
+    pdf_style: PdfStyle = Query(default="bw", alias="style"),
+    db: Session = Depends(get_db),
+) -> Response:
+    confettura = _current_confettura(db)
+    if confettura is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Non c'è una Confettura attuale.",
+        )
+    return _pdf_response(db, confettura.id, musician_id, pdf_style)
 
 
 # --- Fetta 2: form di voto interno (docs/06-area-utenti.md §10) ---------------

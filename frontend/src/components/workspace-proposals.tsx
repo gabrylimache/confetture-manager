@@ -118,12 +118,12 @@ export function WorkspaceProposals({
               </div>
               {proposal.link ? (
                 <a
-                  className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline-offset-4 hover:underline"
+                  className="mt-2 inline-flex max-w-full items-center gap-1 text-sm break-all text-primary underline-offset-4 hover:underline"
                   href={proposal.link}
                   rel="noreferrer"
                   target="_blank"
                 >
-                  <ExternalLink className="size-3.5" />
+                  <ExternalLink className="size-3.5 shrink-0" />
                   {proposal.link}
                 </a>
               ) : null}

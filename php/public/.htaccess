@@ -1,0 +1,31 @@
+# Apache (IONOS): /api/* al PHP, file esistenti serviti così come sono,
+# tutto il resto all'app React (index.html), così /confetture/1 funziona
+# anche ricaricando la pagina.
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Forza HTTPS: i cookie di sessione sono «Secure». Eccezione: prove in locale.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:[0-9]+)?$
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    RewriteRule ^api(/.*)?$ index.php [L,QSA]
+
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    RewriteRule ^ index.html [L]
+</IfModule>
+
+AddType application/manifest+json .webmanifest
+
+# index.html punta ai file con hash; sw.js e il manifest decidono
+# l'installazione come app: nessuno dei tre va tenuto in cache.
+<FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
+    <IfModule mod_headers.c>
+        Header set Cache-Control "no-cache"
+    </IfModule>
+</FilesMatch>

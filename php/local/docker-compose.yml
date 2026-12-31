@@ -1,0 +1,27 @@
+# Prova in locale del pacchetto IONOS: http://localhost:8090
+# PACKAGE_DIR è la cartella in cui è stato estratto php/dist/confetture-ionos.zip.
+name: confetture-php
+services:
+  web:
+    build: .
+    ports: ["127.0.0.1:8090:80"]
+    volumes: ["${PACKAGE_DIR:?}:/var/www/html"]
+    environment:
+      SECRET_KEY: solo-per-prove-in-locale
+      DB_DSN: mysql:host=db;dbname=confetture;charset=utf8mb4
+      DB_USER: confetture
+      DB_PASSWORD: locale
+      APP_ENV: local
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: confetture
+      MYSQL_USER: confetture
+      MYSQL_PASSWORD: locale
+      MYSQL_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: mysqladmin ping -h 127.0.0.1 -uconfetture -plocale
+      interval: 3s
+      retries: 40

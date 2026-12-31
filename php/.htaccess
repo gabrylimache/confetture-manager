@@ -1,0 +1,10 @@
+# Seconda protezione: se il dominio punta a questa cartella invece che a
+# public/, ogni richiesta viene girata dentro public/ e niente di riservato
+# (.env, backup, codice, vendor) è raggiungibile.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(?!public/)(.*)$ public/$1 [L]
+</IfModule>
+<FilesMatch "^\.env|\.sql(\.gz)?$">
+    Require all denied
+</FilesMatch>

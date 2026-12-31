@@ -48,6 +48,7 @@ import {
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { NotificationBell } from '@/components/notification-bell'
+import { PdfDownloadButton } from '@/components/pdf-download-button'
 import { WorkspaceProposals } from '@/components/workspace-proposals'
 import {
   type AdminNotification,
@@ -438,7 +439,7 @@ function ReasonHint({ reason }: { reason: string }) {
         <Info aria-hidden="true" className="size-3.5" />
       </span>
       <span
-        className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 w-56 -translate-x-1/2 rounded-md border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+        className="phone-tip pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 w-56 -translate-x-1/2 rounded-md border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
         role="tooltip"
       >
         <span className="font-medium">Scelta dell’algoritmo: </span>
@@ -492,7 +493,7 @@ function SongNewsDot({
         </span>
       </button>
       <span
-        className="pointer-events-none absolute top-full left-0 z-30 mt-1.5 w-72 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+        className="phone-tip pointer-events-none absolute top-full left-0 z-30 mt-1.5 w-72 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground opacity-0 shadow-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
         role="tooltip"
       >
         {news.slice(0, 4).map((item) => (
@@ -612,7 +613,7 @@ function SongCard({
         }`}
         value={String(song.id)}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 max-lg:pt-3 lg:flex-nowrap">
           <Button
             aria-label={`Riordina ${song.title}`}
             className="cursor-grab touch-none active:cursor-grabbing"
@@ -625,9 +626,9 @@ function SongCard({
           >
             <GripVertical aria-hidden="true" />
           </Button>
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3 max-lg:basis-[calc(100%-3rem)]">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-background/80 text-sm font-semibold text-muted-foreground">
-              {song.position}
+              {song.position + 1}
             </span>
             {editingTitle ? (
               <Input
@@ -654,7 +655,7 @@ function SongCard({
               />
             ) : (
               <button
-                className="min-w-0 truncate rounded-sm text-left font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-w-0 rounded-sm text-left wrap-anywhere lg:truncate font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 disabled={isPending}
                 onClick={() => {
                   setTitleDraft(song.title)
@@ -670,7 +671,8 @@ function SongCard({
               <SongNewsDot news={news} onMarkRead={() => onMarkNewsRead(song.id)} />
             )}
           </div>
-          <AccordionTrigger className="min-w-0 flex-1 gap-4 py-4 hover:no-underline">
+          <div className="min-w-0 max-lg:flex-1">
+          <AccordionTrigger className="min-w-0 flex-1 items-center gap-4 py-3 hover:no-underline lg:py-4">
           <div className="flex min-w-0 flex-1 flex-col gap-3 text-left sm:flex-row sm:items-center sm:justify-end">
             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
               <SongStatusBadge song={song} />
@@ -692,6 +694,7 @@ function SongCard({
             </div>
           </div>
         </AccordionTrigger>
+          </div>
           <Button
             aria-label={song.status === 'hidden' ? `Mostra ${song.title}` : `Nascondi ${song.title}`}
             className="ml-auto shrink-0"
@@ -746,7 +749,7 @@ function SongCard({
               Questo brano non ha slot strumentali.
             </p>
           ) : (
-            <Table>
+            <Table className="stack-table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Slot</TableHead>
@@ -830,9 +833,9 @@ function SongCard({
                           Candidati e proposte
                         </Button>
                       </TableCell>
-                      <TableCell className="min-w-40">
+                      <TableCell className="min-w-40" data-label="Assegnazione">
                         {slot.assignment ? (
-                          <div className="flex flex-col items-start gap-2">
+                          <div className="flex flex-col items-start gap-2 max-md:flex-row max-md:flex-wrap max-md:items-center">
                             <DraggableAssignment
                               isPending={isPending}
                               slot={slot}
@@ -880,7 +883,7 @@ function SongCard({
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="min-w-44 whitespace-normal">
+                      <TableCell className="min-w-44 whitespace-normal" data-label="Candidati · tocca per assegnare">
                         {slot.candidates.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {slot.candidates.map((candidate) => (
@@ -909,7 +912,7 @@ function SongCard({
                           <span className="text-muted-foreground">Nessuna</span>
                         )}
                       </TableCell>
-                      <TableCell className="min-w-52 whitespace-normal">
+                      <TableCell className="min-w-52 whitespace-normal" data-label="Proposte extra">
                         {slot.extra_suggestions.length > 0 ? (
                           <div className="space-y-2">
                             {slot.extra_suggestions.map((group, index) => (
@@ -1403,7 +1406,7 @@ function SlotCandidatesSheet({
                     .filter((candidate) => matchesSearch(candidate.musician_name))
                     .map((candidate) => (
                       <div
-                        className="flex items-center justify-between gap-3 rounded-md border p-3"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
                         key={candidate.musician_id}
                       >
                         <span className="font-medium">
@@ -1453,7 +1456,7 @@ function SlotCandidatesSheet({
                       </div>
                       {candidates.map((candidate) => (
                         <div
-                          className="flex items-center justify-between gap-3"
+                          className="flex flex-wrap items-center justify-between gap-3"
                           key={candidate.musician_id}
                         >
                           <span className="flex flex-wrap items-center gap-2">
@@ -1465,7 +1468,7 @@ function SlotCandidatesSheet({
                               </Badge>
                             )}
                           </span>
-                          <div className="flex shrink-0 gap-2">
+                          <div className="flex flex-wrap gap-2">
                             {slot.assignment?.musician_id ===
                             candidate.musician_id ? (
                               <Badge variant="secondary">Assegnato</Badge>
@@ -1517,7 +1520,7 @@ function SlotCandidatesSheet({
                 <div className="space-y-2">
                   {manualOptions.map((musician) => (
                     <div
-                      className="flex items-center justify-between gap-3 rounded-md border p-3"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
                       key={musician.id}
                     >
                       <span className="font-medium">{musician.full_name}</span>
@@ -1750,13 +1753,13 @@ function Analytics({ workspace }: { workspace: Workspace }) {
           Analytics
         </h2>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-6">
         {cards.map(({ label, value, tone }) => (
-          <Card className="shadow-none" key={label}>
-            <CardContent className="flex items-center justify-between gap-3 p-4">
+          <Card className="shadow-none max-sm:py-0" key={label}>
+            <CardContent className="flex items-center justify-between gap-3 p-4 max-sm:h-full max-sm:flex-col max-sm:items-start max-sm:gap-1 max-sm:p-3">
               <span className="text-sm text-muted-foreground">{label}</span>
               <span
-                className={`text-2xl font-semibold tabular-nums ${
+                className={`text-2xl font-semibold tabular-nums max-sm:text-xl ${
                   tone === 'red'
                     ? 'text-red-700 dark:text-red-300'
                     : tone === 'amber'
@@ -1786,7 +1789,7 @@ function Analytics({ workspace }: { workspace: Workspace }) {
               Nessuna candidatura strumentale disponibile.
             </p>
           ) : (
-            <Table>
+            <Table className="stack-table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Famiglia</TableHead>
@@ -1799,9 +1802,9 @@ function Analytics({ workspace }: { workspace: Workspace }) {
                 {workspace.family_analytics.map((family) => (
                   <TableRow key={family.family}>
                     <TableCell className="font-medium">{family.family}</TableCell>
-                    <TableCell>{family.musician_count}</TableCell>
-                    <TableCell>{family.average_load.toFixed(1)}</TableCell>
-                    <TableCell className="whitespace-normal">
+                    <TableCell data-inline data-label="Musicisti">{family.musician_count}</TableCell>
+                    <TableCell data-inline data-label="Carico medio">{family.average_load.toFixed(1)}</TableCell>
+                    <TableCell className="whitespace-normal" data-label="Distribuzione carico">
                       <div className="flex flex-wrap gap-1.5">
                         {Object.entries(family.load_distribution).map(
                           ([load, count]) => (
@@ -1853,7 +1856,7 @@ function Musicians({ musicians }: { musicians: WorkspaceMusician[] }) {
                 Nessun musicista importato.
               </p>
             ) : (
-              <Table>
+              <Table className="stack-table">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Musicista</TableHead>
@@ -1875,22 +1878,22 @@ function Musicians({ musicians }: { musicians: WorkspaceMusician[] }) {
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell className="tabular-nums">
+                      <TableCell className="tabular-nums" data-inline data-label="Carico">
                         {musician.load}
                         {musician.suggested_song_limit !== null &&
                           ` / ${musician.suggested_song_limit}`}
                       </TableCell>
-                      <TableCell className="tabular-nums">
+                      <TableCell className="tabular-nums" data-inline data-label="Candidature">
                         {musician.applications}
                       </TableCell>
-                      <TableCell className="tabular-nums">
+                      <TableCell className="tabular-nums" data-inline data-label="Assegnati / candidature">
                         {musician.load} / {musician.applications} (
                         {(musician.fill * 100).toFixed(0)}%)
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-inline data-label="Famiglia principale">
                         {musician.main_family ?? '—'}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-inline data-label="Indicatore">
                         <MusicianStatus musician={musician} />
                       </TableCell>
                     </TableRow>
@@ -2681,8 +2684,9 @@ export function ConfetturaWorkspacePage() {
                 )}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <Button
+                className="max-sm:col-span-2"
                 disabled={busy}
                 onClick={() => lockCompleteAssignments.mutate()}
                 variant="outline"
@@ -2715,12 +2719,12 @@ export function ConfetturaWorkspacePage() {
               </Button>
               {latestSnapshot ? (
                 <>
-                  <Button asChild variant="outline">
-                    <a href={`/api/confetture/${confetturaId}/pdf`}>
-                      <FileDown aria-hidden="true" />
-                      PDF
-                    </a>
-                  </Button>
+                  <PdfDownloadButton
+                    url={`/api/confetture/${confetturaId}/pdf`}
+                    variant="outline"
+                  >
+                    PDF
+                  </PdfDownloadButton>
                   <Button
                     disabled={busy}
                     onClick={() => publishToSite.mutate()}
@@ -2755,6 +2759,19 @@ export function ConfetturaWorkspacePage() {
           </div>
 
           <nav aria-label="Gestione Confettura" className="flex flex-wrap gap-2">
+            <Button
+              className="w-full sm:hidden"
+              onClick={() =>
+                document
+                  .getElementById('setlist-title')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              size="sm"
+              variant="secondary"
+            >
+              <Music2 aria-hidden="true" />
+              Vai ai brani
+            </Button>
             <Button asChild size="sm" variant="outline">
               <Link to={`/admin/confetture/${confetturaId}/structure`}>
                 Struttura brani
@@ -2846,22 +2863,13 @@ export function ConfetturaWorkspacePage() {
                       ))}
                     </select>
                   </div>
-                  <Button
-                    asChild
+                  <PdfDownloadButton
                     disabled={!selectedPdfMusicianId}
+                    url={`/api/confetture/${confetturaId}/pdf?musician_id=${encodeURIComponent(selectedPdfMusicianId)}`}
                     variant="outline"
                   >
-                    <a
-                      href={
-                        selectedPdfMusicianId
-                          ? `/api/confetture/${confetturaId}/pdf?musician_id=${encodeURIComponent(selectedPdfMusicianId)}`
-                          : undefined
-                      }
-                    >
-                      <FileDown aria-hidden="true" />
-                      Scarica PDF personale
-                    </a>
-                  </Button>
+                    Scarica PDF personale
+                  </PdfDownloadButton>
                 </div>
               )}
             </CardContent>
@@ -2933,7 +2941,7 @@ export function ConfetturaWorkspacePage() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-muted-foreground">
-                SCALLETTA DI LAVORO
+                SCALETTA DI LAVORO
               </p>
               <h2
                 className="mt-1 text-xl font-semibold tracking-tight"
