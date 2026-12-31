@@ -17,9 +17,9 @@ final class PdfTheme
      * @param array{int, int, int} $muted
      * @param array{int, int, int} $line
      * @param array{int, int, int} $bannerAccent
+     * @param array{int, int, int} $tonalityInk
      * @param array{int, int, int}|null $bannerFill
      * @param array{int, int, int}|null $songFill
-     * @param array{int, int, int}|null $rowFill
      * @param array{int, int, int}|null $tonalityFill
      * @param array{int, int, int}|null $footerFill
      */
@@ -28,9 +28,9 @@ final class PdfTheme
         public readonly array $muted,
         public readonly array $line,
         public readonly array $bannerAccent,
+        public readonly array $tonalityInk,
         public readonly ?array $bannerFill = null,
         public readonly ?array $songFill = null,
-        public readonly ?array $rowFill = null,
         public readonly ?array $tonalityFill = null,
         public readonly ?array $footerFill = null,
         public readonly bool $showLogo = false,
@@ -40,20 +40,20 @@ final class PdfTheme
     public static function get(string $style): self
     {
         if ($style !== 'color') {
-            return new self([0, 0, 0], [0x55, 0x55, 0x55], [0x99, 0x99, 0x99], [0x55, 0x55, 0x55]);
+            return new self([0, 0, 0], [0x55, 0x55, 0x55], [0x99, 0x99, 0x99], [0x55, 0x55, 0x55], [0, 0, 0]);
         }
 
-        // Rosa, azzurro e giallo sono primary, secondary e accent di index.css.
+        // Azzurro e rosa del sito schiariti, blu notte per i testi e lampone per gli accenti.
         return new self(
-            ink: [0x1F, 0x27, 0x30],
-            muted: [0x5B, 0x65, 0x70],
-            line: [0xE5, 0xA3, 0xB0],
-            bannerAccent: [0x1F, 0x27, 0x30],
-            bannerFill: [0x87, 0xCE, 0xEB],
-            songFill: [0xFF, 0xC0, 0xCB],
-            rowFill: [0xFF, 0xF5, 0xF7],
-            tonalityFill: [0xFF, 0xFF, 0x00],
-            footerFill: [0xFF, 0xC0, 0xCB],
+            ink: [0x1E, 0x2F, 0x4A],
+            muted: [0x5F, 0x6B, 0x7C],
+            line: [0xE6, 0xC3, 0xCA],
+            bannerAccent: [0xA6, 0x3A, 0x50],
+            tonalityInk: [0xFF, 0xFF, 0xFF],
+            bannerFill: [0xD3, 0xE8, 0xF3],
+            songFill: [0xFB, 0xE6, 0xEA],
+            tonalityFill: [0xA6, 0x3A, 0x50],
+            footerFill: [0xFB, 0xE6, 0xEA],
             showLogo: true,
         );
     }

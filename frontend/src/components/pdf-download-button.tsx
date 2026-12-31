@@ -24,7 +24,7 @@ const STYLES: { value: PdfStyle; label: string; hint: string; swatch: string }[]
     value: 'color',
     label: 'A colori',
     hint: 'Con il logo e i colori di Confetture',
-    swatch: 'bg-linear-to-br from-[#87ceeb] via-[#ffc0cb] to-[#ffff00]',
+    swatch: 'bg-linear-to-br from-[#d3e8f3] via-[#fbe6ea] to-[#a63a50]',
   },
 ]
 

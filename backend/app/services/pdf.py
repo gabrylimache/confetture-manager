@@ -11,7 +11,6 @@ from xml.sax.saxutils import escape
 
 import reportlab
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
@@ -150,19 +149,19 @@ class _Theme:
     banner_ink: colors.Color
     banner_accent: colors.Color
     song_fill: colors.Color | None
-    row_fill: colors.Color | None
     tonality_fill: colors.Color | None
+    tonality_ink: colors.Color
     footer_fill: colors.Color | None
     show_logo: bool
 
 
 _BLACK = colors.black
 _GRAY = colors.HexColor("#555555")
-_NAVY = colors.HexColor("#1F2730")
-# Rosa, azzurro e giallo sono primary, secondary e accent di index.css.
-_PINK = colors.HexColor("#FFC0CB")
-_SKY = colors.HexColor("#87CEEB")
-_YELLOW = colors.HexColor("#FFFF00")
+# Azzurro e rosa del sito schiariti, blu notte per i testi e lampone per gli accenti.
+_NAVY = colors.HexColor("#1E2F4A")
+_PINK = colors.HexColor("#FBE6EA")
+_SKY = colors.HexColor("#D3E8F3")
+_RASPBERRY = colors.HexColor("#A63A50")
 
 _THEMES: dict[str, _Theme] = {
     "bw": _Theme(
@@ -173,21 +172,21 @@ _THEMES: dict[str, _Theme] = {
         banner_ink=_BLACK,
         banner_accent=_GRAY,
         song_fill=None,
-        row_fill=None,
         tonality_fill=None,
+        tonality_ink=_BLACK,
         footer_fill=None,
         show_logo=False,
     ),
     "color": _Theme(
         ink=_NAVY,
-        muted=colors.HexColor("#5B6570"),
-        line=colors.HexColor("#E5A3B0"),
+        muted=colors.HexColor("#5F6B7C"),
+        line=colors.HexColor("#E6C3CA"),
         banner_fill=_SKY,
         banner_ink=_NAVY,
-        banner_accent=_NAVY,
+        banner_accent=_RASPBERRY,
         song_fill=_PINK,
-        row_fill=colors.HexColor("#FFF5F7"),
-        tonality_fill=_YELLOW,
+        tonality_fill=_RASPBERRY,
+        tonality_ink=colors.white,
         footer_fill=_PINK,
         show_logo=True,
     ),
@@ -342,37 +341,43 @@ def _banner(
 
 
 def _tonality_box(tonality: str, theme: _Theme) -> Table:
-    """Tonalità in un riquadro proprio: è l'informazione da trovare al volo."""
+    """Tonalità in una pillola: si trova al volo senza coprire il titolo."""
     text = _printable(tonality.strip())
-    size = 18 if len(text) <= 6 else 13 if len(text) <= 14 else 10
-    text_width = pdfmetrics.stringWidth(text, _FONT_BOLD, size)
-    width = min(max(text_width + 18, 27 * mm), 58 * mm)
+    label_width = pdfmetrics.stringWidth("Tonalità", _FONT_REGULAR, 7) + 5
+    available = 62 * mm - 18 - label_width
+    size = 11.0
+    if pdfmetrics.stringWidth(text, _FONT_BOLD, size) > available:
+        size = 9.0
+    lines = simpleSplit(text, _FONT_BOLD, size, available)
+    text_width = max(pdfmetrics.stringWidth(line, _FONT_BOLD, size) for line in lines)
+    commands: list[tuple[Any, ...]] = [
+        ("ROUNDEDCORNERS", [9, 9, 9, 9]),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("LEFTPADDING", (0, 0), (0, 0), 9),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        # Stessa linea di base della prima riga del valore.
+        ("TOPPADDING", (0, 0), (0, 0), 3 + size - 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]
+    if theme.tonality_fill is None:
+        commands.append(("BOX", (0, 0), (-1, -1), 0.9, theme.ink))
+    else:
+        commands.append(("BACKGROUND", (0, 0), (-1, -1), theme.tonality_fill))
     return Table(
         [
             [
-                Paragraph(
-                    "TONALITÀ", _style(6.5, theme.ink, _FONT_BOLD, alignment=TA_CENTER)
-                )
-            ],
-            [
+                Paragraph("Tonalità", _style(7, theme.tonality_ink)),
                 Paragraph(
                     _escape_paragraph(text),
-                    _style(size, theme.ink, _FONT_BOLD, alignment=TA_CENTER),
-                )
-            ],
+                    _style(size, theme.tonality_ink, _FONT_BOLD),
+                ),
+            ]
         ],
-        colWidths=[width],
-        style=[
-            ("BACKGROUND", (0, 0), (-1, -1), theme.tonality_fill),
-            ("BOX", (0, 0), (-1, -1), 1.6, theme.ink),
-            ("ROUNDEDCORNERS", [6, 6, 6, 6]),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-            ("TOPPADDING", (0, 0), (0, 0), 3),
-            ("BOTTOMPADDING", (0, 0), (0, 0), 0),
-            ("TOPPADDING", (0, 1), (0, 1), 0),
-            ("BOTTOMPADDING", (0, 1), (0, 1), 5),
-        ],
+        # Un punto in più: l'arrotondamento non deve mandare a capo il testo.
+        colWidths=[9 + label_width, min(text_width, available) + 1 + 8],
+        style=commands,
     )
 
 
@@ -399,7 +404,7 @@ def _song_header(song: PublishedSnapshotSongRead, theme: _Theme) -> Table:
     widths = [_CONTENT_WIDTH]
     if song.tonality and song.tonality.strip():
         box = _tonality_box(song.tonality, theme)
-        box_width = cast(list[float], box._argW)[0] + 12
+        box_width = sum(cast(list[float], box._argW)) + 12
         row.append(box)
         widths = [_CONTENT_WIDTH - box_width, box_width]
     return Table(
@@ -454,8 +459,6 @@ def _slots_table(slots: list[PublishedSnapshotSlotRead], theme: _Theme) -> Table
     ]
     if len(rows) > 1:
         commands.append(("LINEABOVE", (0, 1), (-1, -1), 0.4, theme.line))
-    if theme.row_fill is not None:
-        commands.append(("BACKGROUND", (0, 0), (-1, -1), theme.row_fill))
     return Table(rows, colWidths=widths, repeatRows=1, style=commands)
 
 

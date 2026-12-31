@@ -300,21 +300,27 @@ final class Pdf
 
     /**
      * @param array<string, mixed> $song
-     * @return array{title: list<string>, notes: list<string>, longNotes: list<string>, tonality: list<string>, size: float, boxWidth: float, boxHeight: float, height: float}
+     * @return array{title: list<string>, notes: list<string>, longNotes: list<string>, tonality: list<string>, size: float, labelWidth: float, boxWidth: float, boxHeight: float, height: float}
      */
     private static function songHeader(PdfDocument $pdf, array $song): array
     {
-        // Tonalità in un riquadro proprio: è l'informazione da trovare al volo.
+        // Tonalità in una pillola propria: si trova al volo senza coprire il titolo.
         $tonality = self::printable(trim((string) $song['tonality']));
-        $length = mb_strlen($tonality);
-        $size = $length <= 6 ? 18.0 : ($length <= 14 ? 13.0 : 10.0);
+        $size = 11.0;
         $tonalityLines = [];
-        $boxWidth = $boxHeight = 0.0;
+        $labelWidth = $boxWidth = $boxHeight = 0.0;
         if ($tonality !== '') {
+            $pdf->SetFont('Vera', '', 7);
+            $labelWidth = $pdf->GetStringWidth('Tonalità') + 5;
+            $available = 62 * PdfDocument::MM - 18 - $labelWidth;
             $pdf->SetFont('Vera', 'B', $size);
-            $boxWidth = min(max($pdf->GetStringWidth($tonality) + 18, 27 * PdfDocument::MM), 58 * PdfDocument::MM);
-            $tonalityLines = $pdf->wrap($tonality, $boxWidth - 10);
-            $boxHeight = 3 + 6.5 * self::LEADING + count($tonalityLines) * $size * self::LEADING + 5;
+            if ($pdf->GetStringWidth($tonality) > $available) {
+                $size = 9.0;
+                $pdf->SetFont('Vera', 'B', $size);
+            }
+            $tonalityLines = $pdf->wrap($tonality, $available);
+            $boxWidth = 18 + $labelWidth + max(array_map($pdf->GetStringWidth(...), $tonalityLines));
+            $boxHeight = count($tonalityLines) * $size * self::LEADING + 6;
         }
 
         $textWidth = $pdf->contentWidth() - 15 - ($boxWidth > 0 ? $boxWidth + 12 : 0);
@@ -334,11 +340,11 @@ final class Pdf
 
         return [
             'title' => $title, 'notes' => $notes, 'longNotes' => $longNotes, 'tonality' => $tonalityLines, 'size' => $size,
-            'boxWidth' => $boxWidth, 'boxHeight' => $boxHeight, 'height' => max($textHeight, $boxHeight) + 12,
+            'labelWidth' => $labelWidth, 'boxWidth' => $boxWidth, 'boxHeight' => $boxHeight, 'height' => max($textHeight, $boxHeight) + 12,
         ];
     }
 
-    /** @param array{title: list<string>, notes: list<string>, longNotes: list<string>, tonality: list<string>, size: float, boxWidth: float, boxHeight: float, height: float} $header */
+    /** @param array{title: list<string>, notes: list<string>, longNotes: list<string>, tonality: list<string>, size: float, labelWidth: float, boxWidth: float, boxHeight: float, height: float} $header */
     private static function drawSongHeader(PdfDocument $pdf, array $header): void
     {
         $theme = $pdf->theme;
@@ -363,12 +369,14 @@ final class Pdf
             $x = $left + $width - 6 - $header['boxWidth'];
             $y = $top + ($header['height'] - $header['boxHeight']) / 2;
             $pdf->fill($theme->tonalityFill);
-            $pdf->stroke($theme->ink, 1.6);
-            $pdf->roundedRect($x, $y, $header['boxWidth'], $header['boxHeight'], 6, 6, $theme->tonalityFill === null ? 'S' : 'B');
-            $pdf->SetFont('Vera', 'B', 6.5);
-            self::text($pdf, ['TONALITÀ'], $x, $y + 3, $header['boxWidth'], 6.5, 'C');
+            $pdf->stroke($theme->ink, 0.9);
+            $pdf->roundedRect($x, $y, $header['boxWidth'], $header['boxHeight'], 9, 9, $theme->tonalityFill === null ? 'S' : 'F');
+            $pdf->ink($theme->tonalityInk);
+            $pdf->SetFont('Vera', '', 7);
+            // Stessa linea di base della prima riga del valore.
+            self::text($pdf, ['Tonalità'], $x + 9, $y + 3 + ($header['size'] - 7) * (self::LEADING / 2 + 0.3), $header['labelWidth'], 7);
             $pdf->SetFont('Vera', 'B', $header['size']);
-            self::text($pdf, $header['tonality'], $x, $y + 3 + 6.5 * $line, $header['boxWidth'], $header['size'], 'C');
+            self::text($pdf, $header['tonality'], $x + 9 + $header['labelWidth'], $y + 3, $header['boxWidth'], $header['size']);
         }
         $pdf->SetY($top + $header['height']);
     }
@@ -441,9 +449,8 @@ final class Pdf
         $left = $pdf->left();
         $width = $pdf->contentWidth();
         $y = $pdf->GetY();
-        $pdf->fill($theme->rowFill);
         $pdf->stroke($theme->line, 0.8);
-        $pdf->roundedRect($left, $y, $width, $height, 0, $last ? 8 : 0, $theme->rowFill === null ? 'S' : 'B');
+        $pdf->roundedRect($left, $y, $width, $height, 0, $last ? 8 : 0, 'S');
         $pdf->stroke($theme->line, 0.4);
         foreach ($rows as $index => $row) {
             if ($index > 0) {
