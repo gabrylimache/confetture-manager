@@ -223,6 +223,13 @@ L'algoritmo continua a leggere le stesse tabelle di oggi, quindi funziona sui vo
 - `GET /api/public/confetture/{id}/pdf?mine=true` usa il musicista dell'utente in sessione; senza brani risponde 404.
 - Da telefono, nell'intestazione, un pulsante **«Aggiorna»** ricarica i dati della pagina.
 
+### 11.4c Primi riscontri dagli utenti (decisi il 2027-01-01)
+
+- **Commenti e «Ci tengo»:** l'admin li vede nel workspace, su ogni brano, sulle proposte e nella tabella Musicisti. Restano privati: mai nell'area utenti, negli snapshot o nei PDF.
+- **Motivo del rifiuto:** facoltativo, massimo 500 caratteri, visibile a **tutti** gli utenti accanto a «Rifiutata». È salvato in `songs.admin_notes`, sempre vuoto finché la proposta è in attesa: così il database online non cambia struttura.
+- **App installata:** riparte dall'ultima pagina aperta e ricarica i dati quando si rientra. L'indirizzo di una Confettura cancellata porta all'ultima aperta, poi a quella attuale, poi all'elenco.
+- **Campanella admin:** sparisce scendendo, ricompare appena si risale.
+
 ### 11.5 Non incluso in questa fetta
 
 - Aggiungere strumenti a un brano già ufficiale (§3, punto 2): resta da fare.

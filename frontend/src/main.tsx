@@ -3,11 +3,17 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import App from './App.tsx'
+import { ApiError } from '@/lib/api'
+import { restoreLastPage } from '@/lib/last-page'
+
+restoreLastPage()
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: false,
+      // Riaprendo l'app la rete può mancare per un attimo: solo in quel caso riprova.
+      retry: (failures, error) =>
+        error instanceof ApiError && error.status === 0 && failures < 2,
       staleTime: 60_000,
     },
   },

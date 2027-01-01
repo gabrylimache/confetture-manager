@@ -780,6 +780,8 @@ final class PublicRoutes
                 'proposed_by' => $name($song),
                 'is_mine' => $isMine($song),
                 'link' => $song['link'],
+                // Motivo del rifiuto scritto dall'admin: lo vedono tutti.
+                'rejection_reason' => $song['proposal_status'] === 'rejected' && $song['admin_notes'] !== '' ? $song['admin_notes'] : null,
             ], $proposals),
         ];
     }

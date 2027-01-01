@@ -9,6 +9,10 @@ Stesse API di `backend/` (Python): ogni modifica alle API o ai PDF va fatta in e
 3. `python php/package.py` → `php/dist/confetture-ionos.zip`, da estrarre in `/public` su IONOS.
    Il `.env` non è nello zip: resta quello del server.
 
+Per un aggiornamento: `python php/package.py --da ULTIMO_ZIP_CARICATO.zip` crea
+`confetture-aggiornamento.zip` con i soli file cambiati. I dati stanno in MySQL:
+estrarre lo zip non li tocca.
+
 ## Provarlo in locale
 
 Estrarre lo zip in una cartella, poi:

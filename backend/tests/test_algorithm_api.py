@@ -402,6 +402,7 @@ def test_resolve_ties_draws_opt_in_saves_reason_and_can_be_undone(
     assert undone.json() == {
         "restored": True,
         "action_type": "resolve_ties",
+        "description": "sorteggio dei pareggi (1 assegnazione cambiata)",
         "assignments": [],
     }
     with test_session() as db:

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Algorithm;
 
+use App\Domain\UndoDescription;
 use App\Http\HttpError;
 use App\Support\Clock;
 use App\Support\Db;
@@ -360,72 +361,84 @@ final class AlgorithmService
             }
             $snapshot = self::parseUndo($undo['state_json']);
             $incompatible = 'Lo stato Undo non è più compatibile con la struttura della Confettura.';
-            $songIds = array_flip(array_map('intval', $this->db->column('SELECT id FROM songs WHERE confettura_id = ?', [$confetturaId])));
-            if (isset($snapshot['songs'])) {
-                foreach ($snapshot['songs'] as $item) {
-                    if (!isset($songIds[$item['id']])) {
-                        throw new HttpError(409, $incompatible);
-                    }
-                }
+            $action = $undo['action_type'];
+            $current = json_decode($this->snapshot($confetturaId), true, 512, JSON_THROW_ON_ERROR);
+            $musicians = [];
+            foreach ($this->db->all('SELECT id, full_name FROM musicians WHERE confettura_id = ?', [$confetturaId]) as $row) {
+                $musicians[(int) $row['id']] = $row['full_name'];
             }
-            $slotIdList = array_map('intval', $this->db->column(
-                'SELECT sl.id FROM instrument_slots sl JOIN songs s ON s.id = sl.song_id WHERE s.confettura_id = ?',
-                [$confetturaId],
-            ));
-            $slotIds = array_flip($slotIdList);
-            $musicianIds = array_flip(array_map('intval', $this->db->column('SELECT id FROM musicians WHERE confettura_id = ?', [$confetturaId])));
-            foreach ([...$snapshot['assignments'], ...($snapshot['applications'] ?? [])] as $item) {
-                if (!isset($slotIds[$item['instrument_slot_id']]) || !isset($musicianIds[$item['musician_id']])) {
+            $slotsById = array_column($current['slots'], null, 'id');
+            // Le canzoni proposte appartengono agli utenti: l'Undo non le tocca.
+            $official = array_flip(array_map('intval', $this->db->column('SELECT s.id FROM songs s WHERE s.confettura_id = ? AND ' . self::OFFICIAL, [$confetturaId])));
+            foreach ($snapshot['assignments'] as $item) {
+                if (!isset($slotsById[$item['instrument_slot_id']]) || !isset($musicians[$item['musician_id']])) {
                     throw new HttpError(409, $incompatible);
-                }
-            }
-            if (isset($snapshot['slots'])) {
-                foreach ($snapshot['slots'] as $item) {
-                    if (!isset($songIds[$item['song_id']])) {
-                        throw new HttpError(409, $incompatible);
-                    }
                 }
             }
 
-            $snapshotSlotIds = isset($snapshot['slots']) ? array_flip(array_column($snapshot['slots'], 'id')) : $slotIds;
-            if ($slotIdList !== []) {
-                $this->db->exec('DELETE FROM assignments WHERE instrument_slot_id IN ' . Db::in($slotIdList), $slotIdList);
-            }
-            if (isset($snapshot['slots'])) {
-                $removed = array_values(array_filter($slotIdList, static fn (int $id): bool => !isset($snapshotSlotIds[$id])));
-                if ($removed !== []) {
-                    $this->db->exec('DELETE FROM instrument_slots WHERE id IN ' . Db::in($removed), $removed);
-                }
-            }
+            // I voti degli utenti non si annullano mai (richiesta 2027-01-01):
+            // tolgo solo le candidature aggiunte dall'admin dopo lo snapshot.
+            $pair = static fn (array $item): string => $item['instrument_slot_id'] . ':' . $item['musician_id'];
+            $removedApplications = [];
             if (isset($snapshot['applications'])) {
-                if ($slotIdList !== []) {
-                    $this->db->exec('DELETE FROM applications WHERE instrument_slot_id IN ' . Db::in($slotIdList), $slotIdList);
+                $known = array_flip(array_map($pair, $snapshot['applications']));
+                $removedApplications = array_values(array_filter(
+                    $current['applications'],
+                    static fn (array $item): bool => $item['source'] === 'admin' && !isset($known[$pair($item)]),
+                ));
+            }
+            $addedSlots = [];
+            $keptSlots = [];
+            if ($action === 'slot_create' && isset($snapshot['slots'])) {
+                $oldSlots = array_flip(array_column($snapshot['slots'], 'id'));
+                $oldSongs = array_flip(array_column($snapshot['songs'], 'id'));
+                $voted = [];
+                foreach ($current['applications'] as $item) {
+                    if ($item['source'] !== 'admin') {
+                        $voted[$item['instrument_slot_id']] = true;
+                    }
                 }
-                foreach ($snapshot['applications'] as $item) {
-                    $this->db->insert('applications', [
-                        'instrument_slot_id' => $item['instrument_slot_id'], 'musician_id' => $item['musician_id'],
-                        'source' => $item['source'], 'created_at' => Clock::nowUtc(),
+                $addedSlots = array_values(array_filter(
+                    $current['slots'],
+                    static fn (array $item): bool => !isset($oldSlots[$item['id']]) && isset($oldSongs[$item['song_id']], $official[$item['song_id']]),
+                ));
+                $keptSlots = array_values(array_filter($addedSlots, static fn (array $item): bool => isset($voted[$item['id']])));
+            }
+            $description = UndoDescription::describe($action, $current, $snapshot, $musicians, $addedSlots, $keptSlots, $removedApplications);
+
+            if ($slotsById !== []) {
+                $this->db->exec('DELETE FROM assignments WHERE instrument_slot_id IN ' . Db::in(array_keys($slotsById)), array_keys($slotsById));
+            }
+            foreach ($removedApplications as $item) {
+                $this->db->exec('DELETE FROM applications WHERE instrument_slot_id = ? AND musician_id = ?', [$item['instrument_slot_id'], $item['musician_id']]);
+            }
+            $removedSlots = array_values(array_diff(array_column($addedSlots, 'id'), array_column($keptSlots, 'id')));
+            if ($removedSlots !== []) {
+                $this->db->exec('DELETE FROM instrument_slots WHERE id IN ' . Db::in($removedSlots), $removedSlots);
+            }
+            foreach ($snapshot['songs'] ?? [] as $item) {
+                if (!isset($official[$item['id']])) {
+                    continue;
+                }
+                if ($action === 'song_reorder' && array_key_exists('position', $item)) {
+                    $this->db->update('songs', $item['id'], ['position' => $item['position']]);
+                } elseif ($action === 'song_update') {
+                    $this->db->update('songs', $item['id'], [
+                        'title' => $item['title'], 'tonality' => $item['tonality'], 'public_notes' => $item['public_notes'],
+                        'admin_notes' => $item['admin_notes'], 'is_hidden' => $item['is_hidden'], 'is_admin_validated' => $item['is_admin_validated'],
                     ]);
                 }
             }
-            foreach ($snapshot['songs'] ?? [] as $item) {
-                $values = [
-                    'title' => $item['title'], 'tonality' => $item['tonality'], 'public_notes' => $item['public_notes'],
-                    'admin_notes' => $item['admin_notes'], 'is_hidden' => $item['is_hidden'], 'is_admin_validated' => $item['is_admin_validated'],
-                ];
-                if (array_key_exists('position', $item)) {
-                    $values['position'] = $item['position'];
+            if ($action === 'slot_update') {
+                foreach ($snapshot['slots'] ?? [] as $item) {
+                    if (!isset($slotsById[$item['id']], $official[$slotsById[$item['id']]['song_id']])) {
+                        continue;
+                    }
+                    $this->db->update('instrument_slots', $item['id'], [
+                        'display_name' => $item['display_name'], 'family' => $item['family'], 'is_vocal' => $item['is_vocal'],
+                        'is_required' => $item['is_required'], 'position' => $item['position'], 'admin_notes' => $item['admin_notes'],
+                    ]);
                 }
-                $this->db->update('songs', $item['id'], $values);
-            }
-            foreach ($snapshot['slots'] ?? [] as $item) {
-                if (!isset($slotIds[$item['id']])) {
-                    throw new HttpError(409, $incompatible);
-                }
-                $this->db->update('instrument_slots', $item['id'], [
-                    'display_name' => $item['display_name'], 'family' => $item['family'], 'is_vocal' => $item['is_vocal'],
-                    'is_required' => $item['is_required'], 'position' => $item['position'], 'admin_notes' => $item['admin_notes'],
-                ]);
             }
             foreach ($snapshot['assignments'] as $item) {
                 $this->db->insert('assignments', [
@@ -437,7 +450,8 @@ final class AlgorithmService
 
             return [
                 'restored' => true,
-                'action_type' => $undo['action_type'],
+                'action_type' => $action,
+                'description' => $description,
                 'assignments' => array_map(static fn (array $item): array => [
                     'slot_id' => $item['instrument_slot_id'], 'musician_id' => $item['musician_id'], 'is_locked' => $item['is_locked'],
                 ], $snapshot['assignments']),

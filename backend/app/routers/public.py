@@ -827,6 +827,8 @@ class OverviewProposal(BaseModel):
     proposed_by: str | None
     is_mine: bool
     link: str | None
+    # Motivo del rifiuto scritto dall'admin: lo vedono tutti.
+    rejection_reason: str | None
 
 
 class OverviewRead(BaseModel):
@@ -987,6 +989,11 @@ def read_overview(
                 proposed_by=_proposer_name(musicians, song),
                 is_mine=song.proposed_by_musician_id == me.id,
                 link=song.link,
+                rejection_reason=(
+                    song.admin_notes or None
+                    if song.proposal_status == PROPOSAL_REJECTED
+                    else None
+                ),
             )
             for song in db.scalars(
                 select(Song)

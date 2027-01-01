@@ -276,6 +276,7 @@ export function VotesOverview({
   const overview = useQuery({
     queryKey: overviewKey(confetturaId),
     queryFn: () => fetchOverview(confetturaId),
+    refetchOnWindowFocus: 'always',
   })
   useResetOnUnauthorized(overview.error)
 
@@ -564,6 +565,12 @@ export function VotesOverview({
                       ? 'Rifiutata'
                       : 'In attesa'}
                 </span>
+                {item.rejection_reason ? (
+                  <p className="w-full whitespace-pre-line wrap-anywhere text-muted-foreground">
+                    <span className="font-medium text-foreground">Perché:</span>{' '}
+                    {item.rejection_reason}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>

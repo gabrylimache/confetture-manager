@@ -39,6 +39,7 @@ import {
   RotateCcw,
   UnlockKeyhole,
   Info,
+  MessageSquareText,
   Shuffle,
   Sparkles,
   Trash2,
@@ -48,6 +49,7 @@ import {
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { NotificationBell } from '@/components/notification-bell'
+import { FavoriteMark, VoterWishes } from '@/components/voter-wishes'
 import { PdfDownloadButton } from '@/components/pdf-download-button'
 import { WorkspaceProposals } from '@/components/workspace-proposals'
 import {
@@ -342,6 +344,9 @@ function DraggableCandidate({
           }
           variant="secondary"
         >
+          {song.fans.some((fan) => fan.musician_id === candidate.musician_id) ? (
+            <FavoriteMark />
+          ) : null}
           {candidate.musician_name}
         </Button>
         <Button
@@ -688,6 +693,18 @@ function SongCard({
                   Validato
                 </Badge>
               )}
+              {song.fans.length > 0 && (
+                <Badge title="«Ci tengo»" variant="outline">
+                  <FavoriteMark />
+                  {song.fans.length}
+                </Badge>
+              )}
+              {song.voter_notes.length > 0 && (
+                <Badge title="Note di chi ha votato" variant="outline">
+                  <MessageSquareText aria-label="Note" />
+                  {song.voter_notes.length}
+                </Badge>
+              )}
               <Badge variant="outline">
                 {song.covered_required_slots}/{song.required_slots} obbligatori
               </Badge>
@@ -743,6 +760,8 @@ function SongCard({
               Note e tonalità
             </Button>
           </div>
+
+          <VoterWishes fans={song.fans} notes={song.voter_notes} />
 
           {song.slots.length === 0 ? (
             <p className="text-sm text-muted-foreground">
@@ -894,6 +913,11 @@ function SongCard({
                                   key={candidate.musician_id}
                                 >
                                   <CheckCircle2 aria-hidden="true" />
+                                  {song.fans.some(
+                                    (fan) => fan.musician_id === candidate.musician_id,
+                                  ) ? (
+                                    <FavoriteMark />
+                                  ) : null}
                                   {candidate.musician_name} · assegnato
                                 </Badge>
                               ) : (
@@ -1409,7 +1433,12 @@ function SlotCandidatesSheet({
                         className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
                         key={candidate.musician_id}
                       >
-                        <span className="font-medium">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          {selected.song.fans.some(
+                            (fan) => fan.musician_id === candidate.musician_id,
+                          ) ? (
+                            <FavoriteMark />
+                          ) : null}
                           {candidate.musician_name}
                         </span>
                         {slot.assignment?.musician_id ===
@@ -1826,6 +1855,38 @@ function Analytics({ workspace }: { workspace: Workspace }) {
   )
 }
 
+// Quello che la persona ha scritto votando: lo vede solo l'admin.
+function MusicianWishes({ musician }: { musician: WorkspaceMusician }) {
+  const { favorite_songs, general_comment, max_songs, song_notes } = musician
+  if (!general_comment && !favorite_songs.length && !song_notes.length && max_songs === null) {
+    return <span className="text-muted-foreground">—</span>
+  }
+  return (
+    <div className="space-y-1.5 text-sm wrap-anywhere">
+      {general_comment ? (
+        <p className="whitespace-pre-line">
+          <span className="font-medium">Commento:</span> {general_comment}
+        </p>
+      ) : null}
+      {favorite_songs.length > 0 ? (
+        <p>
+          <span className="inline-flex items-center gap-1 align-middle font-medium">
+            <FavoriteMark />
+            Ci tiene a:
+          </span>{' '}
+          {favorite_songs.join(', ')}
+        </p>
+      ) : null}
+      {song_notes.map((note) => (
+        <p className="whitespace-pre-line" key={note.song_id}>
+          <span className="font-medium">Su «{note.song_title}»:</span> {note.text}
+        </p>
+      ))}
+      {max_songs !== null ? <p>Massimo brani: {max_songs}</p> : null}
+    </div>
+  )
+}
+
 function Musicians({ musicians }: { musicians: WorkspaceMusician[] }) {
   return (
     <Collapsible>
@@ -1839,7 +1900,7 @@ function Musicians({ musicians }: { musicians: WorkspaceMusician[] }) {
                 <Badge variant="secondary">{musicians.length}</Badge>
               </CardTitle>
               <CardDescription className="mt-1">
-                Carichi, candidature e indicatori per musicista.
+                Commenti, «Ci tengo», carichi e candidature di ogni persona.
               </CardDescription>
             </div>
             <CollapsibleTrigger asChild>
@@ -1865,6 +1926,7 @@ function Musicians({ musicians }: { musicians: WorkspaceMusician[] }) {
                     <TableHead>Assegnati / candidature</TableHead>
                     <TableHead>Famiglia principale</TableHead>
                     <TableHead>Indicatore</TableHead>
+                    <TableHead>Cosa ha scritto</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1895,6 +1957,9 @@ function Musicians({ musicians }: { musicians: WorkspaceMusician[] }) {
                       </TableCell>
                       <TableCell data-inline data-label="Indicatore">
                         <MusicianStatus musician={musician} />
+                      </TableCell>
+                      <TableCell className="min-w-64 whitespace-normal" data-label="Cosa ha scritto">
+                        <MusicianWishes musician={musician} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -2081,7 +2146,7 @@ export function ConfetturaWorkspacePage() {
       })
       toast.success(
         result.restored
-          ? 'Ultima operazione annullata.'
+          ? `Annullato: ${result.description}.`
           : 'Non ci sono operazioni da annullare.',
       )
     },

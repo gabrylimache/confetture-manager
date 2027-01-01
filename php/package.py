@@ -3,6 +3,9 @@
 Uso, dalla cartella principale: python php/package.py
 Prima servono `npm run build` in frontend/ e `php/vendor` (composer install --no-dev).
 Il file .env non viene mai incluso: resta quello già presente sul server.
+
+Con `--da VECCHIO.zip` (l'ultimo zip caricato online) crea anche
+confetture-aggiornamento.zip, con i soli file nuovi o cambiati.
 """
 
 import sys
@@ -44,6 +47,26 @@ def main() -> None:
         for name, path in entries.items():
             archive.write(path, name)
     print(f"{target} ({len(entries)} file, {target.stat().st_size / 1e6:.1f} MB)")
+    if sys.argv[1:2] == ["--da"]:
+        write_update(entries, Path(sys.argv[2]))
+
+
+def write_update(entries: dict[str, Path], previous: Path) -> None:
+    with ZipFile(previous) as archive:
+        old = {name: archive.read(name) for name in archive.namelist()}
+    new = [name for name in entries if name not in old]
+    changed = [
+        name
+        for name, path in entries.items()
+        if name in old and old[name] != path.read_bytes()
+    ]
+    target = PHP / "dist" / "confetture-aggiornamento.zip"
+    with ZipFile(target, "w", ZIP_DEFLATED) as archive:
+        # index.html per ultimo: prima devono esserci i file che richiama.
+        for name in sorted([*new, *changed], key="public/index.html".__eq__):
+            archive.write(entries[name], name)
+    print(f"{target}: {len(new)} nuovi, {len(changed)} da sovrascrivere")
+    print("\n".join(f"  sovrascrive {name}" for name in changed))
 
 
 if __name__ == "__main__":

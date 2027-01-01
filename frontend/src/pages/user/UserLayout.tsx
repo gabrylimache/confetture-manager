@@ -1,9 +1,10 @@
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ListMusic, RefreshCw } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { Link, Outlet } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useRememberPage } from '@/lib/last-page'
 import {
   Dialog,
   DialogContent,
@@ -153,8 +154,11 @@ export function RefreshButton() {
       disabled={fetching}
       onClick={() =>
         void queryClient
-          .refetchQueries({ type: 'active' })
-          .then(() => toast.success('Pagina aggiornata.'))
+          .refetchQueries({ type: 'active' }, { throwOnError: true })
+          .then(
+            () => toast.success('Pagina aggiornata.'),
+            () => toast.error('Aggiornamento non riuscito. Controlla la connessione.'),
+          )
       }
       size="icon"
       title="Aggiorna"
@@ -167,6 +171,8 @@ export function RefreshButton() {
 
 // Layout dell'area utenti: senza utente in sessione mostra solo la modale (06 §2).
 export function UserLayout() {
+  const { pathname } = useLocation()
+  useRememberPage(pathname === '/' ? '/' : null)
   const session = useQuery({ queryKey: siteSessionKey, queryFn: fetchSiteSession })
   const leave = useMutation({
     mutationFn: leaveSiteUser,

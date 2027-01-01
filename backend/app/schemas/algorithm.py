@@ -43,4 +43,6 @@ class AlgorithmUndoAssignmentRead(BaseModel):
 class AlgorithmUndoRead(BaseModel):
     restored: bool
     action_type: str
+    # Che cosa è stato annullato, da mostrare all'admin.
+    description: str
     assignments: list[AlgorithmUndoAssignmentRead]

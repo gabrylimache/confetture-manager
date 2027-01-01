@@ -27,6 +27,13 @@ class WorkspaceAddedSlotRead(BaseModel):
     position: int
 
 
+class WorkspaceProposalReject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Facoltativo; visibile a tutti gli utenti nell'elenco delle proposte.
+    reason: str = Field(default="", max_length=500)
+
+
 class WorkspaceSongUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

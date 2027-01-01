@@ -1,5 +1,5 @@
 import { Bell, CheckCheck, ExternalLink } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,12 +18,33 @@ import {
 } from '@/lib/notifications'
 import { cn } from '@/lib/utils'
 
+/** Vero quando si è scesi nella pagina e si torna un po' su. */
+function useScrolledUp(): boolean {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    let last = window.scrollY
+    const onScroll = () => {
+      const y = window.scrollY
+      if (y < 100) setVisible(false)
+      // Qualche pixel di tolleranza: il dito non è mai fermo.
+      else if (Math.abs(y - last) < 8) return
+      else setVisible(y < last)
+      last = y
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  return visible
+}
+
 // Pannello notifiche dell'admin: voti e aggiunte degli utenti (richiesta 2026-12-27).
 export function NotificationBell() {
   const [open, setOpen] = useState(false)
   const [showRead, setShowRead] = useState(false)
   const notifications = useNotifications()
   const markRead = useMarkNotificationsRead()
+  // In cima sta nell'intestazione; più giù compare appena si risale.
+  const floating = useScrolledUp()
   const unread = notifications.data?.unread_count ?? 0
   const items = (notifications.data?.items ?? []).filter(
     (item) => showRead || item.read_at === null,
@@ -40,21 +61,27 @@ export function NotificationBell() {
 
   return (
     <>
-      <Button
-        aria-label={unread ? `Notifiche: ${unread} da leggere` : 'Notifiche'}
-        className="relative"
-        onClick={() => setOpen(true)}
-        size="icon"
-        title="Notifiche"
-        variant="outline"
-      >
-        <Bell aria-hidden="true" />
-        {unread > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground tabular-nums">
-            {unread > 99 ? '99+' : unread}
-          </span>
-        )}
-      </Button>
+      <span className="size-9 shrink-0">
+        <Button
+          aria-label={unread ? `Notifiche: ${unread} da leggere` : 'Notifiche'}
+          className={cn(
+            floating
+              ? 'fixed top-[calc(env(safe-area-inset-top)+0.75rem)] right-4 z-40 bg-background shadow-lg animate-in fade-in slide-in-from-top-4 dark:bg-background'
+              : 'relative',
+          )}
+          onClick={() => setOpen(true)}
+          size="icon"
+          title="Notifiche"
+          variant="outline"
+        >
+          <Bell aria-hidden="true" />
+          {unread > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground tabular-nums">
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </Button>
+      </span>
       <Sheet onOpenChange={setOpen} open={open}>
         <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
           <SheetHeader className="border-b">

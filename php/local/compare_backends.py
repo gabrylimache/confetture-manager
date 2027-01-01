@@ -30,10 +30,38 @@ class Client:
             return response.status, response.headers["Content-Disposition"]
         data = json.loads(content) if content else None
         # Il PHP non riporta il contesto tecnico degli errori di validazione.
-        if response.status == 422:
+        if response.status == 422 and isinstance(data["detail"], list):
             for error in data["detail"]:
                 error.pop("ctx", None)
         return response.status, data
+
+
+def stable(value: object) -> object:
+    """Toglie orari e numeri delle assegnazioni, diversi per forza tra i due."""
+    if isinstance(value, dict):
+        is_assignment = "is_locked" in value
+        return {
+            key: stable(item)
+            for key, item in value.items()
+            if key not in {"created_at", "voted_at"}
+            and not (is_assignment and key == "id")
+        }
+    if isinstance(value, (list, tuple)):
+        return [stable(item) for item in value]
+    return value
+
+
+def first_difference(left: object, right: object, path: str = "") -> str:
+    if isinstance(left, dict) and isinstance(right, dict) and left.keys() == right.keys():
+        pairs = [(key, left[key], right[key]) for key in left]
+    elif isinstance(left, list) and isinstance(right, list) and len(left) == len(right):
+        pairs = [(index, *pair) for index, pair in enumerate(zip(left, right))]
+    else:
+        return f"{path}: python {left!r:.300} | php {right!r:.300}"
+    for key, a, b in pairs:
+        if a != b:
+            return first_difference(a, b, f"{path}/{key}")
+    return f"stato atteso diverso: {left!r:.300}"
 
 
 def main() -> None:
@@ -45,9 +73,10 @@ def main() -> None:
         nonlocal failures, checks
         checks += 1
         left, right = (client(method, path, body) for client in clients)
-        if left != right or left[0] != expected:
+        if stable(left) != stable(right) or left[0] != expected:
             failures += 1
-            print(f"DIVERSO {method} {path} {body}\n  python {left}\n  php    {right}")
+            difference = first_difference(stable(left), stable(right))
+            print(f"DIVERSO {method} {path} {body}\n  {difference}")
         return left[1]
 
     public, admin_api = "/api/public", "/api/site-users"
@@ -94,8 +123,50 @@ def main() -> None:
     same(200, "GET", f"/api/confetture/{confettura}/workspace")
     same(200, "GET", f"{public}/users")
 
+    # Voto con «Ci tengo» e note, modifiche dell'admin, Annulla, rifiuto.
+    base, ws = f"{public}/confetture/{confettura}", f"/api/confetture/{confettura}"
+    same(200, "POST", f"{public}/session", {"user_id": second["id"]})
+    songs = [s for s in same(200, "GET", f"{ws}/workspace")["songs"] if s["slots"]]
+    song, other = songs[0], songs[1]
+    slot = song["slots"][0]
+    same(200, "PATCH", f"/api/songs/{song['id']}", {"tonality": "Re", "title": "Uno"})
+    same(200, "PATCH", f"/api/songs/{other['id']}", {"is_hidden": True})
+    same(200, "PATCH", f"/api/slots/{slot['id']}", {"admin_notes": "prova"})
+    order = [item["id"] for item in same(200, "GET", f"{ws}/workspace")["songs"]]
+    same(200, "PATCH", f"{ws}/songs/order", {"ordered_song_ids": order[::-1]})
+    same(201, "POST", f"/api/songs/{song['id']}/slots", {"display_name": "Sax"})
+    vote = {
+        "slot_ids": [slot["id"]],
+        "favorite_song_ids": [song["id"]],
+        "notes": [{"song_id": song["id"], "text": "Nota “di prova” è"}],
+        "general_comment": "Commento\nsu due righe",
+    }
+    same(200, "POST", f"{base}/ballot", vote)
+    for title, reason in (("Prima", {"reason": " Troppo lunga "}), ("Seconda", None)):
+        proposal = {"title": title, "slots": [{"display_name": "Basso", "i_play": True}]}
+        song_id = same(201, "POST", f"{base}/song-proposals", proposal)["id"]
+        same(200, "GET", f"{ws}/workspace")
+        reject = f"/api/songs/{song_id}/proposal/reject"
+        same(422, "POST", reject, {"reason": "x" * 501})
+        same(200, "POST", reject, reason)
+    same(200, "GET", f"{base}/overview")
+    same(200, "POST", f"{ws}/algorithm/run")
+    while same(200, "GET", f"{ws}/workspace") and last_undo(clients, ws):
+        pass
+    same(200, "GET", f"{base}/overview")
+
     print(f"{checks - failures}/{checks} risposte uguali")
     sys.exit(1 if failures else 0)
+
+
+def last_undo(clients: list, ws: str) -> bool:
+    """Un passo di Annulla su entrambi; falso quando la storia è finita."""
+    left, right = (client("POST", f"{ws}/undo") for client in clients)
+    if left != right:
+        sys.exit(f"DIVERSO undo\n  python {left}\n  php    {right}")
+    if left[0] == 200:
+        print("  annullato:", left[1]["description"])
+    return left[0] == 200
 
 
 if __name__ == "__main__":

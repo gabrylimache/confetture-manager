@@ -1066,6 +1066,8 @@ export interface components {
             restored: boolean;
             /** Action Type */
             action_type: string;
+            /** Description */
+            description: string;
             /** Assignments */
             assignments: components["schemas"]["AlgorithmUndoAssignmentRead"][];
         };
@@ -1905,6 +1907,8 @@ export interface components {
             is_mine: boolean;
             /** Link */
             link: string | null;
+            /** Rejection Reason */
+            rejection_reason: string | null;
         };
         /** OverviewRead */
         OverviewRead: {
@@ -2412,6 +2416,25 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * WorkspaceFanRead
+         * @description Chi ha segnato «Ci tengo» su un brano.
+         */
+        WorkspaceFanRead: {
+            /** Musician Id */
+            musician_id: number;
+            /** Musician Name */
+            musician_name: string;
+        };
+        /** WorkspaceMusicianNoteRead */
+        WorkspaceMusicianNoteRead: {
+            /** Song Id */
+            song_id: number;
+            /** Song Title */
+            song_title: string;
+            /** Text */
+            text: string;
+        };
         /** WorkspaceMusicianRead */
         WorkspaceMusicianRead: {
             /** Id */
@@ -2456,6 +2479,12 @@ export interface components {
             is_below_family_average: boolean;
             /** Is High Load */
             is_high_load: boolean;
+            /** General Comment */
+            general_comment: string;
+            /** Favorite Songs */
+            favorite_songs: string[];
+            /** Song Notes */
+            song_notes: components["schemas"]["WorkspaceMusicianNoteRead"][];
         };
         /** WorkspaceMusicianSummaryRead */
         WorkspaceMusicianSummaryRead: {
@@ -2499,8 +2528,20 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Fans */
+            fans: components["schemas"]["WorkspaceFanRead"][];
+            /** Voter Notes */
+            voter_notes: components["schemas"]["WorkspaceVoterNoteRead"][];
             /** Slots */
             slots: components["schemas"]["WorkspaceProposalSlotRead"][];
+        };
+        /** WorkspaceProposalReject */
+        WorkspaceProposalReject: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** WorkspaceProposalSlotRead */
         WorkspaceProposalSlotRead: {
@@ -2624,6 +2665,10 @@ export interface components {
             required_slots: number;
             /** Covered Required Slots */
             covered_required_slots: number;
+            /** Fans */
+            fans: components["schemas"]["WorkspaceFanRead"][];
+            /** Voter Notes */
+            voter_notes: components["schemas"]["WorkspaceVoterNoteRead"][];
             /** Slots */
             slots: components["schemas"]["WorkspaceSlotRead"][];
         };
@@ -2668,6 +2713,18 @@ export interface components {
             admin_notes: string;
             /** Is Hidden */
             is_hidden?: boolean | null;
+        };
+        /**
+         * WorkspaceVoterNoteRead
+         * @description Nota personale lasciata su un brano: solo per l'admin.
+         */
+        WorkspaceVoterNoteRead: {
+            /** Musician Id */
+            musician_id: number;
+            /** Musician Name */
+            musician_name: string;
+            /** Text */
+            text: string;
         };
     };
     responses: never;
@@ -4574,7 +4631,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceProposalReject"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

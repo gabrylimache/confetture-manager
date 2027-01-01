@@ -15,6 +15,7 @@ from app.schemas.workspace_mutations import (
     WorkspaceBulkLockRead,
     WorkspaceDeleteImpactRead,
     WorkspaceMutationRead,
+    WorkspaceProposalReject,
     WorkspaceSongOrderUpdate,
     WorkspaceSlotBatchCreate,
     WorkspaceSlotCreate,
@@ -322,10 +323,12 @@ def post_accept_proposal(
     "/api/songs/{song_id}/proposal/reject", response_model=WorkspaceMutationRead
 )
 def post_reject_proposal(
-    song_id: int, db: Session = Depends(get_db)
+    song_id: int,
+    payload: WorkspaceProposalReject | None = None,
+    db: Session = Depends(get_db),
 ) -> WorkspaceMutationRead:
     try:
-        reject_proposal(db, song_id)
+        reject_proposal(db, song_id, payload.reason if payload else "")
     except (LookupError, ValueError) as error:
         raise _translate_error(error) from error
     return WorkspaceMutationRead(changed=True)

@@ -130,15 +130,20 @@ final class SongProposals
         $this->db->update('songs', $songId, ['position' => ($last === null ? -1 : (int) $last) + 1, 'proposal_status' => 'accepted']);
     }
 
-    /** Sparisce per gli utenti; le candidature vengono cancellate. */
-    public function reject(int $songId): void
+    /**
+     * Sparisce per gli utenti; le candidature vengono cancellate.
+     *
+     * Il motivo va in `admin_notes`, sempre vuoto finché la proposta è in
+     * attesa: così il database online non cambia struttura.
+     */
+    public function reject(int $songId, string $reason = ''): void
     {
         $this->pending($songId);
-        $this->db->transaction(function () use ($songId): void {
+        $this->db->transaction(function () use ($songId, $reason): void {
             $this->db->exec('DELETE a FROM applications a JOIN instrument_slots sl ON sl.id = a.instrument_slot_id WHERE sl.song_id = ?', [$songId]);
             // Un «Ci tengo» su una canzone rifiutata non deve occupare uno dei 4 posti.
             $this->db->exec('DELETE FROM musician_favorite_songs WHERE song_id = ?', [$songId]);
-            $this->db->update('songs', $songId, ['proposal_status' => 'rejected']);
+            $this->db->update('songs', $songId, ['proposal_status' => 'rejected', 'admin_notes' => trim($reason)]);
         });
     }
 }

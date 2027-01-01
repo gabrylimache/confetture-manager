@@ -9,14 +9,17 @@ import {
   currentSetlistPdfUrl,
   fetchCurrentSetlist,
 } from '@/lib/site-user'
+import { useRememberPage } from '@/lib/last-page'
 import { RefreshButton } from '@/pages/user/UserLayout'
 
 // «Guarda solo la scaletta»: la scaletta pubblicata della Confettura attuale,
 // in sola lettura e senza scegliere un utente (docs/06-area-utenti.md §2).
 export function PublicSetlistPage() {
+  useRememberPage('/scaletta')
   const { data, isPending, isError } = useQuery({
     queryKey: currentSetlistKey,
     queryFn: fetchCurrentSetlist,
+    refetchOnWindowFocus: 'always',
   })
   const setlist = data?.setlist ?? null
 

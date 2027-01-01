@@ -73,6 +73,7 @@ final class Workspace
             "SELECT * FROM songs WHERE confettura_id = ? AND (proposal_status IS NULL OR proposal_status = 'accepted') ORDER BY position, id",
             [$confetturaId],
         );
+        $wishes = $this->voterWishes($confetturaId);
         $songsById = [];
         foreach ($songs as $song) {
             $songsById[(int) $song['id']] = $song;
@@ -243,6 +244,9 @@ final class Workspace
                 'critical_kind' => $criticalKind,
                 'is_below_family_average' => $below,
                 'is_high_load' => $high,
+                'general_comment' => $musician['general_comment'],
+                'favorite_songs' => $wishes['musician_favorites'][$musicianId] ?? [],
+                'song_notes' => $wishes['musician_notes'][$musicianId] ?? [],
             ];
             if ($criticalKind !== null) {
                 $options = [];
@@ -370,6 +374,8 @@ final class Workspace
                 'missing_required_slots' => count($songStats['missing']),
                 'required_slots' => $songStats['required'],
                 'covered_required_slots' => $songStats['covered'],
+                'fans' => $wishes['fans'][(int) $song['id']] ?? [],
+                'voter_notes' => $wishes['notes'][(int) $song['id']] ?? [],
                 'slots' => $slotReads,
             ];
         }
@@ -401,7 +407,7 @@ final class Workspace
             'slots_to_decide' => $slotsToDecide,
             'critical' => $criticalReads,
             'extra_suggestions' => $extraSuggestions,
-            'proposals' => $this->pendingProposals($confetturaId),
+            'proposals' => $this->pendingProposals($confetturaId, $wishes),
         ];
     }
 
@@ -463,8 +469,51 @@ final class Workspace
         return $result;
     }
 
-    /** Canzoni proposte in attesa di decisione (06 §11.3). @return list<array<string, mixed>> */
-    private function pendingProposals(int $confetturaId): array
+    /**
+     * «Ci tengo» e note degli utenti, per brano e per musicista: solo admin.
+     *
+     * @return array{fans: array<int, list<array<string, mixed>>>, notes: array<int, list<array<string, mixed>>>, musician_favorites: array<int, list<string>>, musician_notes: array<int, list<array<string, mixed>>>}
+     */
+    private function voterWishes(int $confetturaId): array
+    {
+        $wishes = ['fans' => [], 'notes' => [], 'musician_favorites' => [], 'musician_notes' => []];
+        $rows = $this->db->all(
+            'SELECT s.id AS song_id, s.title, m.id AS musician_id, m.full_name FROM musician_favorite_songs f
+             JOIN songs s ON s.id = f.song_id JOIN musicians m ON m.id = f.musician_id
+             WHERE s.confettura_id = ? ORDER BY s.position, s.id, f.id',
+            [$confetturaId],
+        );
+        foreach ($rows as $row) {
+            $musicianId = (int) $row['musician_id'];
+            $wishes['fans'][(int) $row['song_id']][] = ['musician_id' => $musicianId, 'musician_name' => $row['full_name']];
+            $wishes['musician_favorites'][$musicianId][] = $row['title'];
+        }
+        $rows = $this->db->all(
+            'SELECT s.id AS song_id, s.title, m.id AS musician_id, m.full_name, c.text FROM application_comments c
+             JOIN songs s ON s.id = c.song_id JOIN musicians m ON m.id = c.musician_id
+             WHERE s.confettura_id = ? ORDER BY s.position, s.id, c.id',
+            [$confetturaId],
+        );
+        foreach ($rows as $row) {
+            if (trim($row['text']) === '') {
+                continue;
+            }
+            $musicianId = (int) $row['musician_id'];
+            $songId = (int) $row['song_id'];
+            $wishes['notes'][$songId][] = ['musician_id' => $musicianId, 'musician_name' => $row['full_name'], 'text' => $row['text']];
+            $wishes['musician_notes'][$musicianId][] = ['song_id' => $songId, 'song_title' => $row['title'], 'text' => $row['text']];
+        }
+
+        return $wishes;
+    }
+
+    /**
+     * Canzoni proposte in attesa di decisione (06 §11.3).
+     *
+     * @param array<string, array<int, list<mixed>>> $wishes
+     * @return list<array<string, mixed>>
+     */
+    private function pendingProposals(int $confetturaId, array $wishes): array
     {
         $songs = $this->db->all("SELECT * FROM songs WHERE confettura_id = ? AND proposal_status = 'pending' ORDER BY created_at, id", [$confetturaId]);
         if ($songs === []) {
@@ -502,6 +551,8 @@ final class Workspace
             'public_notes' => $song['public_notes'],
             'proposed_by' => $names[(int) ($song['proposed_by_musician_id'] ?? 0)] ?? null,
             'created_at' => Dt::iso($song['created_at'], true),
+            'fans' => $wishes['fans'][(int) $song['id']] ?? [],
+            'voter_notes' => $wishes['notes'][(int) $song['id']] ?? [],
             'slots' => $slotsBySong[(int) $song['id']] ?? [],
         ], $songs);
     }

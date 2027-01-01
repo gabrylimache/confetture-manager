@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, TriangleAlert } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { ConfetturaLinks } from '@/components/confettura-links'
 import { SetlistView } from '@/components/setlist-view'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import {
+  type PublicConfettura,
   ballotKey,
   fetchBallot,
   fetchPublicConfetture,
@@ -18,6 +19,7 @@ import {
   publicConfettureKey,
   publicPdfUrl,
 } from '@/lib/site-user'
+import { lastPage, useRememberPage } from '@/lib/last-page'
 import { useResetOnUnauthorized, useSiteUser } from '@/lib/site-user-hooks'
 import { BallotForm } from '@/pages/user/BallotForm'
 import { VotesOverview } from '@/pages/user/VotesOverview'
@@ -46,6 +48,8 @@ function CurrentConfettura({
   const ballot = useQuery({
     queryKey: ballotKey(confetturaId),
     queryFn: () => fetchBallot(confetturaId),
+    // Tornando nell'app i dati si ricaricano da soli.
+    refetchOnWindowFocus: 'always',
   })
   useResetOnUnauthorized(ballot.error)
 
@@ -117,14 +121,26 @@ function CurrentConfettura({
   )
 }
 
+// Indirizzo di una Confettura cancellata (es. icona salvata tempo fa): si va
+// all'ultima aperta se esiste ancora, poi a quella attuale, poi all'elenco.
+function fallbackPage(confetture: PublicConfettura[]): string {
+  const last = lastPage()
+  const target =
+    confetture.find((item) => `/confetture/${item.id}` === last) ??
+    confetture.find((item) => item.status === 'current')
+  return target ? `/confetture/${target.id}` : '/'
+}
+
 export function UserConfetturaPage() {
   const user = useSiteUser()
   const confetturaId = Number(useParams().id)
   const confetture = useQuery({
     queryKey: publicConfettureKey,
     queryFn: fetchPublicConfetture,
+    refetchOnWindowFocus: 'always',
   })
   const confettura = confetture.data?.find((item) => item.id === confetturaId)
+  useRememberPage(confettura ? `/confetture/${confettura.id}` : null)
   const isArchived = confettura?.status === 'archived'
   const setlist = useQuery({
     queryKey: ['public', 'setlist', confetturaId],
@@ -144,8 +160,23 @@ export function UserConfetturaPage() {
 
       {confetture.isPending ? (
         <p className="text-muted-foreground">Caricamento…</p>
+      ) : !confetture.data ? (
+        <div className="space-y-3">
+          <p className="text-muted-foreground">
+            Impossibile caricare la Confettura. Controlla la connessione.
+          </p>
+          <Button
+            disabled={confetture.isFetching}
+            onClick={() => void confetture.refetch()}
+            size="sm"
+          >
+            Riprova
+          </Button>
+        </div>
+      ) : !confettura && confetture.isFetching ? (
+        <p className="text-muted-foreground">Caricamento…</p>
       ) : !confettura ? (
-        <p className="text-muted-foreground">Confettura non trovata.</p>
+        <Navigate replace to={fallbackPage(confetture.data)} />
       ) : !isArchived ? (
         <CurrentConfettura
           confetturaId={confettura.id}

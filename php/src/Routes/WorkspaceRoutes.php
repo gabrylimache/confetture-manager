@@ -129,7 +129,13 @@ final class WorkspaceRoutes
         });
 
         $app->post('/api/songs/{song_id}/proposal/reject', static function (Request $request, Response $response, array $args) use ($db, $changed): Response {
-            (new SongProposals($db))->reject(Params::pathInt($args, 'song_id'));
+            $songId = Params::pathInt($args, 'song_id');
+            // Corpo facoltativo: senza motivo si può non mandare nulla.
+            $hasBody = trim((string) $request->getBody()) !== '';
+            [$data] = Schema::validate($hasBody ? Json::body($request) : [], [
+                'reason' => ['type' => 'str', 'max_length' => 500, 'default' => ''],
+            ], forbidExtra: true);
+            (new SongProposals($db))->reject($songId, $data['reason']);
 
             return $changed($response, true);
         });
