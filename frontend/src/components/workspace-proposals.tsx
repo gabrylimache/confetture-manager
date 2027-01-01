@@ -14,12 +14,15 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import { VoterWishes } from '@/components/voter-wishes'
 import { ApiError, apiFetch } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { timeAgo } from '@/lib/notifications'
 
 type Proposal = components['schemas']['WorkspaceProposalRead']
 type Decision = { proposal: Proposal; accept: boolean }
+const REASON_MAX = 500
 
 // Canzoni proposte dagli utenti, in attesa di decisione (06 §11.3).
 export function WorkspaceProposals({
@@ -35,10 +38,17 @@ export function WorkspaceProposals({
 }) {
   const queryClient = useQueryClient()
   const [decision, setDecision] = useState<Decision | null>(null)
+  const [reason, setReason] = useState('')
   const decide = useMutation({
     mutationFn: async ({ proposal, accept }: Decision) => {
       await apiFetch(`/api/songs/${proposal.id}/proposal/${accept ? 'accept' : 'reject'}`, {
         method: 'POST',
+        ...(accept
+          ? {}
+          : {
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ reason: reason.trim() }),
+            }),
       })
       return { proposal, accept }
     },
@@ -99,7 +109,10 @@ export function WorkspaceProposals({
                 <div className="flex gap-2">
                   <Button
                     disabled={decide.isPending}
-                    onClick={() => setDecision({ proposal, accept: false })}
+                    onClick={() => {
+                      setReason('')
+                      setDecision({ proposal, accept: false })
+                    }}
                     size="sm"
                     variant="outline"
                   >
@@ -118,17 +131,22 @@ export function WorkspaceProposals({
               </div>
               {proposal.link ? (
                 <a
-                  className="mt-2 inline-flex items-center gap-1 text-sm text-primary underline-offset-4 hover:underline"
+                  className="mt-2 inline-flex max-w-full items-center gap-1 text-sm break-all text-primary underline-offset-4 hover:underline"
                   href={proposal.link}
                   rel="noreferrer"
                   target="_blank"
                 >
-                  <ExternalLink className="size-3.5" />
+                  <ExternalLink className="size-3.5 shrink-0" />
                   {proposal.link}
                 </a>
               ) : null}
               {proposal.public_notes ? (
                 <p className="mt-1 text-sm text-muted-foreground">{proposal.public_notes}</p>
+              ) : null}
+              {proposal.fans.length > 0 || proposal.voter_notes.length > 0 ? (
+                <div className="mt-3">
+                  <VoterWishes fans={proposal.fans} notes={proposal.voter_notes} />
+                </div>
               ) : null}
               {proposal.slots.length > 0 ? (
                 <ul className="mt-3 grid gap-1.5 text-sm sm:grid-cols-2">
@@ -175,6 +193,23 @@ export function WorkspaceProposals({
                 : 'Sparisce per gli utenti (resta nello storico «rifiutata») e tutte le sue candidature vengono cancellate.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {decision && !decision.accept ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="reject-reason">Perché la rifiuti? (facoltativo)</Label>
+              <textarea
+                className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:text-sm dark:bg-input/30"
+                disabled={decide.isPending}
+                id="reject-reason"
+                maxLength={REASON_MAX}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="Es. ne abbiamo già una molto simile"
+                value={reason}
+              />
+              <p className="text-xs text-muted-foreground">
+                Lo leggono tutti gli utenti, accanto a «Rifiutata».
+              </p>
+            </div>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={decide.isPending}>Annulla</AlertDialogCancel>
             <AlertDialogAction

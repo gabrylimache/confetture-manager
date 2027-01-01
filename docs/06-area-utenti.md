@@ -19,6 +19,8 @@
 - **Utenti:** prima pagina = modale con l'elenco di tutti gli utenti registrati + possibilità di aggiungerne uno (solo username). Cliccando un nome si entra come quell'utente; lo username resta in sessione (cookie). Nessuna password.
 - La modale compare **ogni volta che il visitatore non ha un utente impostato nei cookie**.
 - Gli utenti sono salvati nel database SQLite.
+- **«Guarda solo la scaletta»** (nella modale): apre `/scaletta` senza scegliere un utente. Mostra solo l'ultima scaletta pubblicata della Confettura **attuale** (anche provvisoria, con l'etichetta), il link alla playlist e i PDF generale e personale. Da lì non si vota e non si propone; le archiviate restano riservate a chi sceglie un utente. API: `GET /api/public/current-setlist` e `/current-setlist/pdf`.
+- **Gestione utenti:** solo l'admin può rinominare o eliminare un utente (`/api/site-users`). I voti di un utente eliminato restano; se ne ha nella Confettura attuale l'admin viene avvisato prima.
 - **Admin:** il login attuale (username + password) resta, raggiungibile solo da un link separato (pulsante piccolo).
 
 ## 3. Confetture: attuale e archiviate
@@ -30,7 +32,7 @@
 
 ### Confettura archiviata (vista utente)
 
-Solo lettura: la scaletta, con download del PDF generale e del PDF personale, come sul vecchio sito pubblico (già riscritto in React: `/scaletta`, `frontend/src/pages/PublicSetlistPage.tsx`).
+Solo lettura: la scaletta, con download del PDF generale e del PDF personale, come sul vecchio sito pubblico.
 
 ### Confettura attuale (vista utente)
 
@@ -220,6 +222,13 @@ L'algoritmo continua a leggere le stesse tabelle di oggi, quindi funziona sui vo
 - Sempre in alto, due pulsanti PDF: **«Scaletta (PDF)»** e **«Solo i miei brani (PDF)»**. Usano l'**ultima scaletta pubblicata** dall'admin (i PDF si generano solo dagli snapshot); finché non c'è una pubblicazione restano disattivati. Sono visibili anche prima del voto (scelta esplicita: il PDF pubblicato non è il voto alla cieca).
 - `GET /api/public/confetture/{id}/pdf?mine=true` usa il musicista dell'utente in sessione; senza brani risponde 404.
 - Da telefono, nell'intestazione, un pulsante **«Aggiorna»** ricarica i dati della pagina.
+
+### 11.4c Primi riscontri dagli utenti (decisi il 2027-01-01)
+
+- **Commenti e «Ci tengo»:** l'admin li vede nel workspace, su ogni brano, sulle proposte e nella tabella Musicisti. Restano privati: mai nell'area utenti, negli snapshot o nei PDF.
+- **Motivo del rifiuto:** facoltativo, massimo 500 caratteri, visibile a **tutti** gli utenti accanto a «Rifiutata». È salvato in `songs.admin_notes`, sempre vuoto finché la proposta è in attesa: così il database online non cambia struttura.
+- **App installata:** riparte dall'ultima pagina aperta e ricarica i dati quando si rientra. L'indirizzo di una Confettura cancellata porta all'ultima aperta, poi a quella attuale, poi all'elenco.
+- **Campanella admin:** sparisce scendendo, ricompare appena si risale.
 
 ### 11.5 Non incluso in questa fetta
 

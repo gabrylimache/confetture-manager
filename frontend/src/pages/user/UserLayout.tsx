@@ -1,9 +1,10 @@
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw } from 'lucide-react'
+import { ListMusic, RefreshCw } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { Link, Outlet } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useRememberPage } from '@/lib/last-page'
 import {
   Dialog,
   DialogContent,
@@ -20,7 +21,6 @@ import {
   fetchSiteSession,
   fetchSiteUsers,
   leaveSiteUser,
-  publicConfettureKey,
   selectSiteUser,
   siteSessionKey,
   siteUsersKey,
@@ -46,10 +46,8 @@ function UserPicker() {
   })
   const select = useMutation({
     mutationFn: selectSiteUser,
-    onSuccess: (session) => {
-      queryClient.setQueryData(siteSessionKey, session)
-      void queryClient.invalidateQueries({ queryKey: publicConfettureKey })
-    },
+    // Ricarica completa: nessun dato dell'utente precedente resta a schermo.
+    onSuccess: () => window.location.reload(),
     onError: (error) => {
       toast.error(
         error instanceof ApiError ? error.message : 'Accesso non riuscito.',
@@ -95,8 +93,8 @@ function UserPicker() {
               {users.data.map((user) => (
                 <li key={user.id}>
                   <button
-                    className="w-full px-4 py-2.5 text-left text-sm hover:bg-muted disabled:opacity-50"
-                    disabled={select.isPending}
+                    className="w-full px-4 py-3 text-left wrap-anywhere text-sm hover:bg-muted disabled:opacity-50"
+                    disabled={select.isPending || select.isSuccess}
                     onClick={() => select.mutate(user.id)}
                     type="button"
                   >
@@ -107,6 +105,13 @@ function UserPicker() {
             </ul>
           )}
         </div>
+
+        <Button asChild className="w-full" variant="secondary">
+          <Link to="/scaletta">
+            <ListMusic aria-hidden="true" />
+            Guarda solo la scaletta
+          </Link>
+        </Button>
 
         <form className="flex flex-col gap-2" onSubmit={submit}>
           <Label htmlFor="new-username">Aggiungi un utente</Label>
@@ -139,7 +144,7 @@ function UserPicker() {
 }
 
 // Da telefono non c'è un modo comodo per ricaricare: ricarica i dati della pagina.
-function RefreshButton() {
+export function RefreshButton() {
   const queryClient = useQueryClient()
   const fetching = useIsFetching() > 0
   return (
@@ -149,8 +154,11 @@ function RefreshButton() {
       disabled={fetching}
       onClick={() =>
         void queryClient
-          .refetchQueries({ type: 'active' })
-          .then(() => toast.success('Pagina aggiornata.'))
+          .refetchQueries({ type: 'active' }, { throwOnError: true })
+          .then(
+            () => toast.success('Pagina aggiornata.'),
+            () => toast.error('Aggiornamento non riuscito. Controlla la connessione.'),
+          )
       }
       size="icon"
       title="Aggiorna"
@@ -163,14 +171,12 @@ function RefreshButton() {
 
 // Layout dell'area utenti: senza utente in sessione mostra solo la modale (06 §2).
 export function UserLayout() {
-  const queryClient = useQueryClient()
+  const { pathname } = useLocation()
+  useRememberPage(pathname === '/' ? '/' : null)
   const session = useQuery({ queryKey: siteSessionKey, queryFn: fetchSiteSession })
   const leave = useMutation({
     mutationFn: leaveSiteUser,
-    onSuccess: () => {
-      queryClient.setQueryData(siteSessionKey, { user: null })
-      queryClient.removeQueries({ queryKey: publicConfettureKey })
-    },
+    onSuccess: () => window.location.reload(),
   })
   const user = session.data?.user ?? null
 
@@ -179,10 +185,13 @@ export function UserLayout() {
       <header className="border-b bg-background">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 sm:px-8">
           <Link className="flex items-center gap-3" to="/">
-            <div className="grid size-9 place-items-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground">
-              C
-            </div>
-            <span className="font-semibold tracking-tight">Confetture</span>
+            <img
+              alt="Confetture Jam Sessions"
+              className="h-12 w-auto"
+              height={192}
+              src="/logo.png"
+              width={243}
+            />
           </Link>
           <div className="flex items-center gap-3">
             {user ? (

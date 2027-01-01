@@ -262,7 +262,7 @@ Tutti i brani · incompleti · quasi completi · slot da decidere · nascosti ·
 
 ### 13.6 Undo
 
-- **UI-6** Annulla almeno l'ultima operazione su: spostamento, sostituzione, riordino, blocco/sblocco, visibilità, assegnazione manuale, **esecuzione dell'algoritmo**, "Risolvi pareggi". Implementazione: snapshot dello stato di lavoro prima di ogni operazione, ultimi 20 conservati (`undo_states`).
+- **UI-6** Annulla almeno l'ultima operazione su: spostamento, sostituzione, riordino, blocco/sblocco, visibilità, assegnazione manuale, **esecuzione dell'algoritmo**, "Risolvi pareggi". Implementazione: snapshot dello stato di lavoro prima di ogni operazione, ultimi 20 conservati (`undo_states`). L'avviso dice **che cosa** è stato annullato. I voti e le proposte degli utenti non si annullano mai: si tolgono solo le candidature aggiunte dall'admin, e uno slot aggiunto resta se qualcuno si è già candidato (2027-01-01).
 - **UI-7** Dopo il rilancio dell'algoritmo, un avviso riassume il cambiamento ("N assegnazioni modificate") con pulsante *Annulla*.
 
 ## 14. Dashboard e analytics

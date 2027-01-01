@@ -214,8 +214,8 @@ export function ConfetturaFamiliesPage() {
           <form className="space-y-4" onSubmit={submit}>
             <Card>
               <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+                <div className="overflow-x-auto max-md:px-3">
+                  <table className="stack-table w-full md:min-w-[900px] border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b bg-muted/50 text-muted-foreground">
                         <th className="px-4 py-3 font-medium">Brano</th>
@@ -237,10 +237,10 @@ export function ConfetturaFamiliesPage() {
                             <td className="px-4 py-4 font-medium">
                               {slot.song_title}
                             </td>
-                            <td className="max-w-xs whitespace-normal px-4 py-4">
+                            <td className="max-w-xs whitespace-normal px-4 py-4" data-label="Nome originale">
                               {slot.display_name}
                             </td>
-                            <td className="px-4 py-4">
+                            <td className="px-4 py-4" data-label="Famiglia">
                               <Input
                                 aria-label={`Famiglia per ${slot.display_name} · ${slot.song_title}`}
                                 maxLength={100}
@@ -253,7 +253,7 @@ export function ConfetturaFamiliesPage() {
                                 value={draft.family}
                               />
                             </td>
-                            <td className="px-4 py-4">
+                            <td className="px-4 py-4" data-inline data-label="Vocale">
                               <input
                                 aria-label={`Vocale: ${slot.display_name} · ${slot.song_title}`}
                                 checked={draft.is_vocal}
@@ -266,7 +266,7 @@ export function ConfetturaFamiliesPage() {
                                 type="checkbox"
                               />
                             </td>
-                            <td className="px-4 py-4">
+                            <td className="px-4 py-4" data-inline data-label="Obbligatorio">
                               <input
                                 aria-label={`Obbligatorio: ${slot.display_name} · ${slot.song_title}`}
                                 checked={draft.is_required}
@@ -279,7 +279,7 @@ export function ConfetturaFamiliesPage() {
                                 type="checkbox"
                               />
                             </td>
-                            <td className="px-4 py-4">
+                            <td className="px-4 py-4" data-label="Proposta">
                               <div className="space-y-2">
                                 <p className="text-xs text-muted-foreground">
                                   {slot.suggested_family}

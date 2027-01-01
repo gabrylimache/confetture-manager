@@ -248,6 +248,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/current-setlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Current Setlist */
+        get: operations["read_current_setlist_api_public_current_setlist_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/current-setlist/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Current Setlist Pdf */
+        get: operations["download_current_setlist_pdf_api_public_current_setlist_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/confetture/{confettura_id}/ballot": {
         parameters: {
             query?: never;
@@ -322,6 +356,41 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/site-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_api_site_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site-users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete User */
+        delete: operations["delete_user_api_site_users__user_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename User */
+        patch: operations["rename_user_api_site_users__user_id__patch"];
         trace?: never;
     };
     "/api/confetture/{confettura_id}/export/json": {
@@ -921,6 +990,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminSiteUserRead */
+        AdminSiteUserRead: {
+            /** Id */
+            id: number;
+            /** Username */
+            username: string;
+            /** Confetture Count */
+            confetture_count: number;
+            /** Current Votes */
+            current_votes: number;
+        };
         /** AlgorithmAssignmentRead */
         AlgorithmAssignmentRead: {
             /** Slot Id */
@@ -986,6 +1066,8 @@ export interface components {
             restored: boolean;
             /** Action Type */
             action_type: string;
+            /** Description */
+            description: string;
             /** Assignments */
             assignments: components["schemas"]["AlgorithmUndoAssignmentRead"][];
         };
@@ -1579,6 +1661,17 @@ export interface components {
             /** Application Count */
             application_count: number;
         };
+        /**
+         * CurrentSetlistRead
+         * @description Scaletta della Confettura attuale, visibile senza scegliere un utente.
+         */
+        CurrentSetlistRead: {
+            /** Confettura Name */
+            confettura_name: string | null;
+            /** Playlist Url */
+            playlist_url: string | null;
+            setlist: components["schemas"]["PublicSetlistRead"] | null;
+        };
         /** CurrentSiteUser */
         CurrentSiteUser: {
             user: components["schemas"]["SiteUserRead"] | null;
@@ -1814,6 +1907,8 @@ export interface components {
             is_mine: boolean;
             /** Link */
             link: string | null;
+            /** Rejection Reason */
+            rejection_reason: string | null;
         };
         /** OverviewRead */
         OverviewRead: {
@@ -2321,6 +2416,25 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * WorkspaceFanRead
+         * @description Chi ha segnato «Ci tengo» su un brano.
+         */
+        WorkspaceFanRead: {
+            /** Musician Id */
+            musician_id: number;
+            /** Musician Name */
+            musician_name: string;
+        };
+        /** WorkspaceMusicianNoteRead */
+        WorkspaceMusicianNoteRead: {
+            /** Song Id */
+            song_id: number;
+            /** Song Title */
+            song_title: string;
+            /** Text */
+            text: string;
+        };
         /** WorkspaceMusicianRead */
         WorkspaceMusicianRead: {
             /** Id */
@@ -2365,6 +2479,12 @@ export interface components {
             is_below_family_average: boolean;
             /** Is High Load */
             is_high_load: boolean;
+            /** General Comment */
+            general_comment: string;
+            /** Favorite Songs */
+            favorite_songs: string[];
+            /** Song Notes */
+            song_notes: components["schemas"]["WorkspaceMusicianNoteRead"][];
         };
         /** WorkspaceMusicianSummaryRead */
         WorkspaceMusicianSummaryRead: {
@@ -2408,8 +2528,20 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Fans */
+            fans: components["schemas"]["WorkspaceFanRead"][];
+            /** Voter Notes */
+            voter_notes: components["schemas"]["WorkspaceVoterNoteRead"][];
             /** Slots */
             slots: components["schemas"]["WorkspaceProposalSlotRead"][];
+        };
+        /** WorkspaceProposalReject */
+        WorkspaceProposalReject: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** WorkspaceProposalSlotRead */
         WorkspaceProposalSlotRead: {
@@ -2533,6 +2665,10 @@ export interface components {
             required_slots: number;
             /** Covered Required Slots */
             covered_required_slots: number;
+            /** Fans */
+            fans: components["schemas"]["WorkspaceFanRead"][];
+            /** Voter Notes */
+            voter_notes: components["schemas"]["WorkspaceVoterNoteRead"][];
             /** Slots */
             slots: components["schemas"]["WorkspaceSlotRead"][];
         };
@@ -2577,6 +2713,18 @@ export interface components {
             admin_notes: string;
             /** Is Hidden */
             is_hidden?: boolean | null;
+        };
+        /**
+         * WorkspaceVoterNoteRead
+         * @description Nota personale lasciata su un brano: solo per l'admin.
+         */
+        WorkspaceVoterNoteRead: {
+            /** Musician Id */
+            musician_id: number;
+            /** Musician Name */
+            musician_name: string;
+            /** Text */
+            text: string;
         };
     };
     responses: never;
@@ -2907,6 +3055,7 @@ export interface operations {
         parameters: {
             query?: {
                 musician_id?: number | null;
+                style?: "bw" | "color";
             };
             header?: never;
             path: {
@@ -3114,11 +3263,62 @@ export interface operations {
             query?: {
                 musician_id?: number | null;
                 mine?: boolean;
+                style?: "bw" | "color";
             };
             header?: never;
             path: {
                 confettura_id: number;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_current_setlist_api_public_current_setlist_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentSetlistRead"];
+                };
+            };
+        };
+    };
+    download_current_setlist_pdf_api_public_current_setlist_pdf_get: {
+        parameters: {
+            query?: {
+                musician_id?: number | null;
+                style?: "bw" | "color";
+            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -3325,6 +3525,90 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_api_site_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSiteUserRead"][];
+                };
+            };
+        };
+    };
+    delete_user_api_site_users__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_user_api_site_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteUserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSiteUserRead"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -4347,7 +4631,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceProposalReject"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

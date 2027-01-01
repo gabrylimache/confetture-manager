@@ -62,6 +62,7 @@ import { UserLayout } from '@/pages/user/UserLayout'
 import { ThemeProvider } from "@/components/ui/theme-provider"
 import { ModeToggle } from "@/components/ui/mode-toggle"
 import { NotificationBell } from "@/components/notification-bell"
+import { SiteUsersSheet } from "@/components/site-users-sheet"
 
 const ConfetturaWorkspacePage = lazy(() =>
   import('@/pages/ConfetturaWorkspacePage').then(({ ConfetturaWorkspacePage }) => ({
@@ -425,7 +426,7 @@ function HomePage() {
         </div>
       </header>
 
-      <section className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-20">
+      <section className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-20">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-sm font-medium text-muted-foreground">
@@ -482,6 +483,7 @@ function HomePage() {
             <FileUp aria-hidden="true" />
             {importJson.isPending ? 'Importazione…' : 'Importa backup JSON'}
           </Button>
+          <SiteUsersSheet />
         </div>
 
         {confetture.isPending && (

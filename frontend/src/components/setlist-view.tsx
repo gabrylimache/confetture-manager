@@ -1,7 +1,6 @@
-import { FileDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { PdfDownloadButton } from '@/components/pdf-download-button'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import {
@@ -107,20 +106,14 @@ export function SetlistView({
           </select>
         </div>
         {generalPdfUrl ? (
-          <Button asChild variant="default">
-            <a href={generalPdfUrl} rel="noreferrer" target="_blank">
-              <FileDown />
-              PDF generale
-            </a>
-          </Button>
+          <PdfDownloadButton url={generalPdfUrl} variant="default">
+            PDF generale
+          </PdfDownloadButton>
         ) : null}
         {personalPdf ? (
-          <Button asChild variant="outline">
-            <a href={personalPdf} rel="noreferrer" target="_blank">
-              <FileDown />
-              PDF personale
-            </a>
-          </Button>
+          <PdfDownloadButton url={personalPdf} variant="outline">
+            PDF personale
+          </PdfDownloadButton>
         ) : null}
       </div>
 
@@ -134,7 +127,7 @@ export function SetlistView({
             <Card key={song.position}>
               <CardHeader className="flex flex-row items-baseline justify-between gap-4">
                 <CardTitle className="text-lg">
-                  {song.position}. {song.title}
+                  {song.position + 1}. {song.title}
                 </CardTitle>
                 {song.tonality ? (
                   <Badge variant="outline">{song.tonality}</Badge>

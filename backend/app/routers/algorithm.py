@@ -157,6 +157,7 @@ def undo_confettura_operation(
     return AlgorithmUndoRead(
         restored=True,
         action_type=result.action_type,
+        description=result.description,
         assignments=[
             AlgorithmUndoAssignmentRead(
                 slot_id=int(assignment.slot_id),

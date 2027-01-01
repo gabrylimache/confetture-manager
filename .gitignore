@@ -25,6 +25,17 @@ node_modules/
 frontend/dist/
 *.log
 
+# php: dipendenze, sito compilato e cache dei font (si rigenerano)
+php/vendor/
+php/public/*
+!php/public/.htaccess
+!php/public/index.php
+php/var/*
+!php/var/.htaccess
+php/resources/fonts/unifont/*.mtx.php
+php/resources/fonts/unifont/*.cw*
+php/dist/
+
 # editor / os
 .vscode/
 .idea/

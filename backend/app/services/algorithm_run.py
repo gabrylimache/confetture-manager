@@ -21,6 +21,7 @@ from app.models import (
     official_song,
 )
 from app.services.algorithm import AlgorithmResult, resolve_ties, run_algorithm
+from app.services.undo_description import describe_undo
 
 
 @dataclass(frozen=True)
@@ -486,6 +487,7 @@ def resolve_ties_for_confettura(db: Session, confettura_id: int) -> AlgorithmRes
 @dataclass(frozen=True)
 class UndoResult:
     action_type: str
+    description: str
     assignments: tuple[AlgorithmAssignment, ...]
 
 
@@ -587,93 +589,103 @@ def undo_last_operation(db: Session, confettura_id: int) -> UndoResult:
         raise ValueError("Non ci sono operazioni da annullare.")
 
     snapshot = _parse_undo_snapshot(undo_state.state_json)
-    snapshot_assignments = snapshot["assignments"]
-    snapshot_applications = snapshot.get("applications")
-    snapshot_songs = snapshot.get("songs")
-    snapshot_slots = snapshot.get("slots")
-    confettura_songs = list(
-        db.scalars(select(Song).where(Song.confettura_id == confettura_id))
+    current = json.loads(_assignment_snapshot(db, confettura_id))
+    action = undo_state.action_type
+    incompatible = (
+        "Lo stato Undo non è più compatibile con la struttura della Confettura."
     )
-    confettura_song_ids = {song.id for song in confettura_songs}
-    if snapshot_songs is not None and any(
-        item["id"] not in confettura_song_ids for item in snapshot_songs
-    ):
-        raise ValueError(
-            "Lo stato Undo non è più compatibile con la struttura della Confettura."
-        )
-    confettura_slots = list(
-        db.scalars(
+    musicians = dict(
+        db.execute(
+            select(Musician.id, Musician.full_name).where(
+                Musician.confettura_id == confettura_id
+            )
+        ).all()
+    )
+    slots_by_id = {
+        slot.id: slot
+        for slot in db.scalars(
             select(InstrumentSlot)
             .join(Song, Song.id == InstrumentSlot.song_id)
             .where(Song.confettura_id == confettura_id)
         )
-    )
-    confettura_slot_ids = set(
-        slot.id for slot in confettura_slots
-    )
-    confettura_musician_ids = set(
-        db.scalars(select(Musician.id).where(Musician.confettura_id == confettura_id))
-    )
+    }
+    # Le canzoni proposte appartengono agli utenti: l'Undo non le tocca.
+    songs_by_id = {
+        song.id: song
+        for song in db.scalars(
+            select(Song).where(Song.confettura_id == confettura_id, official_song())
+        )
+    }
     if any(
-        item["instrument_slot_id"] not in confettura_slot_ids
-        or item["musician_id"] not in confettura_musician_ids
-        for item in snapshot_assignments
+        item["instrument_slot_id"] not in slots_by_id
+        or item["musician_id"] not in musicians
+        for item in snapshot["assignments"]
     ):
-        raise ValueError(
-            "Lo stato Undo non è più compatibile con la struttura della Confettura."
-        )
-    if snapshot_applications is not None and any(
-        item["instrument_slot_id"] not in confettura_slot_ids
-        or item["musician_id"] not in confettura_musician_ids
-        for item in snapshot_applications
-    ):
-        raise ValueError(
-            "Lo stato Undo non è più compatibile con la struttura della Confettura."
-        )
-    if snapshot_slots is not None and any(
-        item["song_id"] not in confettura_song_ids for item in snapshot_slots
-    ):
-        raise ValueError(
-            "Lo stato Undo non è più compatibile con la struttura della Confettura."
-        )
+        raise ValueError(incompatible)
 
-    snapshot_slot_ids = (
-        {int(item["id"]) for item in snapshot_slots}
-        if snapshot_slots is not None
-        else {slot.id for slot in confettura_slots}
+    # I voti degli utenti non si annullano mai (richiesta 2027-01-01): tolgo
+    # solo le candidature aggiunte dall'admin dopo lo snapshot.
+    removed_applications: list[tuple[int, int]] = []
+    if "applications" in snapshot:
+        known = {
+            (item["instrument_slot_id"], item["musician_id"])
+            for item in snapshot["applications"]
+        }
+        removed_applications = [
+            (item["instrument_slot_id"], item["musician_id"])
+            for item in current["applications"]
+            if item["source"] == "admin"
+            and (item["instrument_slot_id"], item["musician_id"]) not in known
+        ]
+    added_slots: list[dict[str, object]] = []
+    kept_slots: list[dict[str, object]] = []
+    if action == "slot_create" and "slots" in snapshot:
+        old_slots = {item["id"] for item in snapshot["slots"]}
+        old_songs = {item["id"] for item in snapshot["songs"]}
+        voted = {
+            item["instrument_slot_id"]
+            for item in current["applications"]
+            if item["source"] != "admin"
+        }
+        added_slots = [
+            item
+            for item in current["slots"]
+            if item["id"] not in old_slots
+            and item["song_id"] in old_songs
+            and item["song_id"] in songs_by_id
+        ]
+        kept_slots = [item for item in added_slots if item["id"] in voted]
+    description = describe_undo(
+        action,
+        current,
+        snapshot,
+        musicians,
+        added_slots,
+        kept_slots,
+        removed_applications,
     )
+
     db.execute(
-        delete(Assignment).where(Assignment.instrument_slot_id.in_(confettura_slot_ids))
+        delete(Assignment).where(Assignment.instrument_slot_id.in_(list(slots_by_id)))
     )
-    if snapshot_slots is not None:
-        db.execute(
-            delete(InstrumentSlot).where(
-                InstrumentSlot.id.in_(
-                    {slot.id for slot in confettura_slots} - snapshot_slot_ids
-                )
-            )
-        )
-    if snapshot_applications is not None:
+    for slot_id, musician_id in removed_applications:
         db.execute(
             delete(Application).where(
-                Application.instrument_slot_id.in_(confettura_slot_ids)
+                Application.instrument_slot_id == slot_id,
+                Application.musician_id == musician_id,
             )
         )
-        db.add_all(
-            Application(
-                instrument_slot_id=int(item["instrument_slot_id"]),
-                musician_id=int(item["musician_id"]),
-                source=str(item["source"]),
-            )
-            for item in snapshot_applications
-        )
-    songs_by_id = {song.id: song for song in confettura_songs}
-    if snapshot_songs is not None:
-        for item in snapshot_songs:
-            song = songs_by_id[int(item["id"])]
+    removed_slots = [item["id"] for item in added_slots if item not in kept_slots]
+    if removed_slots:
+        db.execute(delete(InstrumentSlot).where(InstrumentSlot.id.in_(removed_slots)))
+    for item in snapshot.get("songs", []):
+        song = songs_by_id.get(int(item["id"]))
+        if song is None:
+            continue
+        if action == "song_reorder" and "position" in item:
+            song.position = int(item["position"])
+        elif action == "song_update":
             song.title = str(item["title"])
-            if "position" in item:
-                song.position = int(item["position"])
             song.tonality = (
                 str(item["tonality"]) if item["tonality"] is not None else None
             )
@@ -681,20 +693,18 @@ def undo_last_operation(db: Session, confettura_id: int) -> UndoResult:
             song.admin_notes = str(item["admin_notes"])
             song.is_hidden = bool(item["is_hidden"])
             song.is_admin_validated = bool(item["is_admin_validated"])
-    slots_by_id = {slot.id: slot for slot in confettura_slots}
-    if snapshot_slots is not None:
-        for item in snapshot_slots:
+    if action == "slot_update":
+        for item in snapshot.get("slots", []):
             slot = slots_by_id.get(int(item["id"]))
-            if slot is None:
-                raise ValueError(
-                    "Lo stato Undo non è più compatibile con la struttura della Confettura."
-                )
+            if slot is None or slot.song_id not in songs_by_id:
+                continue
             slot.display_name = str(item["display_name"])
             slot.family = str(item["family"])
             slot.is_vocal = bool(item["is_vocal"])
             slot.is_required = bool(item["is_required"])
             slot.position = int(item["position"])
             slot.admin_notes = str(item["admin_notes"])
+    snapshot_assignments = snapshot["assignments"]
     restored = tuple(
         AlgorithmAssignment(
             slot_id=str(item["instrument_slot_id"]),
@@ -715,4 +725,6 @@ def undo_last_operation(db: Session, confettura_id: int) -> UndoResult:
     )
     db.delete(undo_state)
     db.commit()
-    return UndoResult(action_type=undo_state.action_type, assignments=restored)
+    return UndoResult(
+        action_type=action, description=description, assignments=restored
+    )

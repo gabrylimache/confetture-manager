@@ -14,8 +14,10 @@ from app.models.domain import PROPOSAL_PENDING
 
 from app.models import (
     Application,
+    ApplicationComment,
     Assignment,
     Confettura,
+    FavoriteSong,
     InstrumentSlot,
     Musician,
     PublishedSnapshot,
@@ -32,6 +34,8 @@ from app.schemas.workspace import (
     WorkspaceExtraGroupRead,
     WorkspaceExtraSuggestionRead,
     WorkspaceFamilyAnalyticsRead,
+    WorkspaceFanRead,
+    WorkspaceMusicianNoteRead,
     WorkspaceMusicianRead,
     WorkspaceMusicianSummaryRead,
     WorkspaceProposalRead,
@@ -41,11 +45,63 @@ from app.schemas.workspace import (
     WorkspaceSlotRead,
     WorkspaceSongRead,
     WorkspaceSongSummaryRead,
+    WorkspaceVoterNoteRead,
 )
 from app.services.algorithm import run_algorithm
 from app.services.algorithm_run import load_algorithm_data
 
 FLOOR = 3
+
+
+@dataclass(frozen=True)
+class _VoterWishes:
+    """«Ci tengo» e note degli utenti, per brano e per musicista."""
+
+    fans: dict[int, list[WorkspaceFanRead]]
+    notes: dict[int, list[WorkspaceVoterNoteRead]]
+    musician_favorites: dict[int, list[str]]
+    musician_notes: dict[int, list[WorkspaceMusicianNoteRead]]
+
+
+def _voter_wishes(db: Session, confettura_id: int) -> _VoterWishes:
+    wishes = _VoterWishes(
+        defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
+    )
+    for song_id, title, musician_id, name in db.execute(
+        select(Song.id, Song.title, Musician.id, Musician.full_name)
+        .join(FavoriteSong, FavoriteSong.song_id == Song.id)
+        .join(Musician, Musician.id == FavoriteSong.musician_id)
+        .where(Song.confettura_id == confettura_id)
+        .order_by(Song.position, Song.id, FavoriteSong.id)
+    ):
+        wishes.fans[song_id].append(
+            WorkspaceFanRead(musician_id=musician_id, musician_name=name)
+        )
+        wishes.musician_favorites[musician_id].append(title)
+    for song_id, title, musician_id, name, text in db.execute(
+        select(
+            Song.id,
+            Song.title,
+            Musician.id,
+            Musician.full_name,
+            ApplicationComment.text,
+        )
+        .join(ApplicationComment, ApplicationComment.song_id == Song.id)
+        .join(Musician, Musician.id == ApplicationComment.musician_id)
+        .where(Song.confettura_id == confettura_id)
+        .order_by(Song.position, Song.id, ApplicationComment.id)
+    ):
+        if not text.strip():
+            continue
+        wishes.notes[song_id].append(
+            WorkspaceVoterNoteRead(
+                musician_id=musician_id, musician_name=name, text=text
+            )
+        )
+        wishes.musician_notes[musician_id].append(
+            WorkspaceMusicianNoteRead(song_id=song_id, song_title=title, text=text)
+        )
+    return wishes
 
 
 @dataclass(frozen=True)
@@ -193,6 +249,7 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
             .order_by(Musician.id)
         )
     )
+    wishes = _voter_wishes(db, confettura_id)
     slot_ids = [slot.id for slot in slots]
     application_rows = (
         list(
@@ -406,6 +463,9 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
                 critical_kind=critical_kind,
                 is_below_family_average=below_family_average,
                 is_high_load=high_load,
+                general_comment=musician.general_comment,
+                favorite_songs=wishes.musician_favorites[musician_id],
+                song_notes=wishes.musician_notes[musician_id],
             )
         )
 
@@ -570,6 +630,8 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
                 missing_required_slots=len(stats.missing_slots),
                 required_slots=stats.required_slots,
                 covered_required_slots=stats.covered_required_slots,
+                fans=wishes.fans[song.id],
+                voter_notes=wishes.notes[song.id],
                 slots=slot_reads,
             )
         )
@@ -607,11 +669,13 @@ def get_workspace(db: Session, confettura_id: int) -> WorkspaceRead:
         slots_to_decide=slots_to_decide,
         critical=critical_reads,
         extra_suggestions=extra_suggestions,
-        proposals=_pending_proposals(db, confettura_id),
+        proposals=_pending_proposals(db, confettura_id, wishes),
     )
 
 
-def _pending_proposals(db: Session, confettura_id: int) -> list[WorkspaceProposalRead]:
+def _pending_proposals(
+    db: Session, confettura_id: int, wishes: _VoterWishes
+) -> list[WorkspaceProposalRead]:
     songs = list(
         db.scalars(
             select(Song)
@@ -669,6 +733,8 @@ def _pending_proposals(db: Session, confettura_id: int) -> list[WorkspaceProposa
                 if song.created_at.tzinfo is None
                 else song.created_at
             ),
+            fans=wishes.fans[song.id],
+            voter_notes=wishes.notes[song.id],
             slots=slots_by_song[song.id],
         )
         for song in songs

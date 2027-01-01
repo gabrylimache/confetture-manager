@@ -753,7 +753,11 @@ def test_song_proposal_lifecycle(auth_client: Client) -> None:
         f"{base}/song-proposals",
         json={"title": "Scartata", "slots": [{"display_name": "Sax", "i_play": True}]},
     ).json()["id"]
-    assert client.post(f"/api/songs/{other}/proposal/reject").status_code == 200
+    rejected = client.post(
+        f"/api/songs/{other}/proposal/reject",
+        json={"reason": "  Ne abbiamo già una simile.  "},
+    )
+    assert rejected.status_code == 200
     with test_session() as db:
         assert (
             db.scalar(
@@ -772,6 +776,10 @@ def test_song_proposal_lifecycle(auth_client: Client) -> None:
         ("Nuova (live)", "accepted"),
         ("Scartata", "rejected"),
     }
+    # Il motivo lo vedono tutti, ma solo sulle proposte rifiutate.
+    assert {
+        item["title"]: item["rejection_reason"] for item in overview["proposals"]
+    } == {"Nuova (live)": None, "Scartata": "Ne abbiamo già una simile."}
     assert other not in [
         song["id"] for song in client.get(f"{base}/ballot").json()["songs"]
     ]
@@ -793,6 +801,126 @@ def test_song_proposal_lifecycle(auth_client: Client) -> None:
         ]
     closed = client.post(f"{base}/song-proposals", json={"title": "Chiusa"})
     assert closed.status_code == 409
+
+
+def test_reject_reason_is_optional_and_limited(auth_client: Client) -> None:
+    client, test_session = auth_client
+    ids = _current_with_songs(test_session)
+    _admin_login(client, test_session)
+    _select_user(client, "Anna")
+    base = f"/api/public/confetture/{ids['confettura']}"
+    client.post(f"{base}/ballot", json={})
+    song_id = client.post(f"{base}/song-proposals", json={"title": "X"}).json()["id"]
+    url = f"/api/songs/{song_id}/proposal/reject"
+    assert client.post(url, json={"reason": "x" * 501}).status_code == 422
+    assert client.post(url).status_code == 200
+    [proposal] = client.get(f"{base}/overview").json()["proposals"]
+    assert proposal["status"] == "rejected"
+    assert proposal["rejection_reason"] is None
+
+
+def test_admin_sees_comments_and_favorites_but_users_do_not(
+    auth_client: Client,
+) -> None:
+    from app.models import InstrumentSlot
+
+    client, test_session = auth_client
+    ids = _current_with_songs(test_session)
+    _admin_login(client, test_session)
+    base = f"/api/public/confetture/{ids['confettura']}"
+    with test_session() as db:
+        song_id = db.get(InstrumentSlot, ids["Nascosto/Basso"]).song_id
+        slot = db.scalars(
+            select(InstrumentSlot).where(InstrumentSlot.song_id != song_id)
+        ).first()
+        song_id, slot_id = slot.song_id, slot.id
+    _select_user(client, "Anna")
+    sent = client.post(
+        f"{base}/ballot",
+        json={
+            "slot_ids": [slot_id],
+            "favorite_song_ids": [song_id],
+            "notes": [{"song_id": song_id, "text": "Segreto del brano"}],
+            "general_comment": "Segreto generale",
+        },
+    )
+    assert sent.status_code == 200, sent.text
+
+    workspace = client.get(f"/api/confetture/{ids['confettura']}/workspace").json()
+    song = next(item for item in workspace["songs"] if item["id"] == song_id)
+    assert [fan["musician_name"] for fan in song["fans"]] == ["Anna"]
+    assert [(n["musician_name"], n["text"]) for n in song["voter_notes"]] == [
+        ("Anna", "Segreto del brano")
+    ]
+    [anna] = workspace["musicians"]
+    assert anna["general_comment"] == "Segreto generale"
+    assert anna["favorite_songs"] == [song["title"]]
+    assert anna["song_notes"] == [
+        {
+            "song_id": song_id,
+            "song_title": song["title"],
+            "text": "Segreto del brano",
+        }
+    ]
+
+    # Un altro utente, e chi guarda solo la scaletta, non li vede.
+    _select_user(client, "Bruno")
+    client.post(f"{base}/ballot", json={})
+    published = client.post(f"/api/confetture/{ids['confettura']}/snapshots")
+    for path in (f"{base}/overview", f"{base}/ballot", "/api/public/current-setlist"):
+        assert "Segreto" not in client.get(path).text
+    assert "Segreto" not in published.text
+
+
+def test_undo_never_deletes_votes_or_proposals(auth_client: Client) -> None:
+    from app.models import Application, InstrumentSlot, Song
+
+    client, test_session = auth_client
+    ids = _current_with_songs(test_session)
+    _admin_login(client, test_session)
+    base = f"/api/public/confetture/{ids['confettura']}"
+    undo = f"/api/confetture/{ids['confettura']}/undo"
+    with test_session() as db:
+        hidden = db.get(InstrumentSlot, ids["Nascosto/Basso"]).song_id
+        slot = db.scalars(
+            select(InstrumentSlot).where(InstrumentSlot.song_id != hidden)
+        ).first()
+        song_id, slot_id = slot.song_id, slot.id
+        title = db.get(Song, song_id).title
+    # Una proposta già presente quando l'admin lavora, poi ritirata.
+    _select_user(client, "Anna")
+    withdrawn = client.post(f"{base}/song-proposals", json={"title": "Via"}).json()
+    client.patch(f"/api/songs/{song_id}", json={"tonality": "Re"})
+    added = client.post(f"/api/songs/{song_id}/slots", json={"display_name": "Sax"})
+    sax_id = added.json()["id"]
+
+    # Dopo le modifiche dell'admin arrivano voti e una nuova proposta.
+    client.delete(f"/api/public/song-proposals/{withdrawn['id']}")
+    voted = client.post(f"{base}/ballot", json={"slot_ids": [slot_id, sax_id]})
+    assert voted.status_code == 200, voted.text
+    proposal = client.post(
+        f"{base}/song-proposals",
+        json={"title": "Nuova", "slots": [{"display_name": "Basso", "i_play": True}]},
+    ).json()["id"]
+
+    def votes() -> set[int]:
+        with test_session() as db:
+            return set(db.scalars(select(Application.instrument_slot_id)))
+
+    before = votes()
+    assert len(before) == 3
+    first = client.post(undo)
+    assert first.status_code == 200, first.text
+    # Lo strumento già votato resta, e il messaggio lo dice.
+    assert first.json()["description"] == (
+        f"aggiunta di Sax in «{title}». Resta Sax: qualcuno si è già candidato"
+    )
+    second = client.post(undo)
+    assert second.json()["description"] == f"modifica di «{title}» (tonalità)"
+    assert votes() == before
+    with test_session() as db:
+        assert db.get(Song, song_id).tonality is None
+        assert db.get(Song, proposal).title == "Nuova"
 
 
 # --- Playlist e PDF nella Confettura attuale (richiesta 2026-12-29) ----------
@@ -866,3 +994,66 @@ def test_playlist_link_and_personal_pdf_of_current_confettura(
         f"/api/confetture/{confettura_id}", json={"playlist_url": None}
     )
     assert patched.json()["playlist_url"] is None
+
+
+def _add_confettura(
+    client: Client, name: str, *, current: bool, published: bool
+) -> int:
+    with client[1]() as db:
+        confettura = Confettura(
+            name=name,
+            event_date=date(2026, 5, 1),
+            is_public_current=current,
+            playlist_url="https://example.test/playlist",
+        )
+        db.add(confettura)
+        db.flush()
+        if published:
+            db.add(
+                PublishedSnapshot(
+                    confettura_id=confettura.id,
+                    kind="provisional",
+                    schema_version=1,
+                    snapshot_json=SNAPSHOT_JSON,
+                    published_at=datetime(2026, 4, 1, tzinfo=timezone.utc),
+                )
+            )
+        db.commit()
+        return confettura.id
+
+
+def test_current_setlist_is_readable_without_a_user(auth_client: Client) -> None:
+    client, _ = auth_client
+    archived_id = _add_confettura(auth_client, "Vecchia", current=False, published=True)
+    empty = {"confettura_name": None, "playlist_url": None, "setlist": None}
+    assert client.get("/api/public/current-setlist").json() == empty
+    assert client.get("/api/public/current-setlist/pdf").status_code == 404
+
+    current_id = _add_confettura(auth_client, "Attuale", current=True, published=True)
+    data = client.get("/api/public/current-setlist").json()
+    assert data["confettura_name"] == "Attuale"
+    assert data["playlist_url"] == "https://example.test/playlist"
+    assert data["setlist"]["confettura_id"] == current_id
+    assert data["setlist"]["snapshot_kind"] == "provisional"
+    pdf = client.get("/api/public/current-setlist/pdf", params={"style": "color"})
+    assert pdf.status_code == 200
+    assert pdf.content.startswith(b"%PDF-")
+
+    # Tutto il resto richiede ancora un utente.
+    for path in (
+        f"{archived_id}/setlist",
+        f"{current_id}/setlist",
+        f"{current_id}/pdf",
+        f"{current_id}/ballot",
+        f"{current_id}/overview",
+    ):
+        assert client.get(f"/api/public/confetture/{path}").status_code == 401
+
+
+def test_current_setlist_not_published_yet(auth_client: Client) -> None:
+    client, _ = auth_client
+    _add_confettura(auth_client, "Attuale", current=True, published=False)
+    data = client.get("/api/public/current-setlist").json()
+    assert data["confettura_name"] == "Attuale"
+    assert data["setlist"] is None
+    assert client.get("/api/public/current-setlist/pdf").status_code == 404

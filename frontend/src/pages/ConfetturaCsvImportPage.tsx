@@ -387,7 +387,7 @@ export function ConfetturaCsvImportPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[850px] border-collapse text-left text-sm">
+                  <table className="stack-table w-full md:min-w-[850px] border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b bg-muted/50 text-muted-foreground">
                         <th className="px-3 py-3 font-medium">Colonna</th>
@@ -408,7 +408,7 @@ export function ConfetturaCsvImportPage() {
                             <td className="px-3 py-4">
                               {column.column_index + 1}
                             </td>
-                            <td className="min-w-64 space-y-2 px-3 py-4">
+                            <td data-label="Intestazione" className="min-w-64 space-y-2 px-3 py-4">
                               <Input
                                 aria-label={`Intestazione CSV ${column.column_index + 1}`}
                                 disabled={isBusy}
@@ -443,7 +443,7 @@ export function ConfetturaCsvImportPage() {
                                 </label>
                               )}
                             </td>
-                            <td className="px-3 py-4">
+                            <td data-label="Ruolo" className="px-3 py-4">
                               <select
                                 aria-label={`Ruolo colonna ${column.column_index + 1}`}
                                 className="h-9 w-full rounded-md border bg-background px-3"
@@ -470,7 +470,7 @@ export function ConfetturaCsvImportPage() {
                                 ))}
                               </select>
                             </td>
-                            <td className="px-3 py-4">
+                            <td data-label="Brano" className="px-3 py-4">
                               {mapping?.role === 'song' ? (
                                 <select
                                   aria-label={`Brano per colonna ${column.column_index + 1}`}
@@ -496,7 +496,7 @@ export function ConfetturaCsvImportPage() {
                                 <span className="text-muted-foreground">—</span>
                               )}
                             </td>
-                            <td className="max-w-64 whitespace-normal px-3 py-4 text-muted-foreground">
+                            <td data-label="Esempio" className="max-w-64 whitespace-normal px-3 py-4 text-muted-foreground">
                               {column.sample_values.find(Boolean) ?? '—'}
                             </td>
                           </tr>

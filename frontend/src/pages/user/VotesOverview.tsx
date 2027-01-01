@@ -126,7 +126,7 @@ function CandidateChip({
         {candidate.is_me ? ' (tu)' : ''}
       </span>
       <span
-        className="pointer-events-none absolute bottom-full left-0 z-30 mb-2 w-60 sm:right-0 sm:left-auto rounded-lg border bg-popover p-3 text-left text-xs text-popover-foreground opacity-0 shadow-lg transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+        className="phone-tip pointer-events-none absolute bottom-full left-0 z-30 mb-2 w-60 sm:right-0 sm:left-auto rounded-lg border bg-popover p-3 text-left text-xs text-popover-foreground opacity-0 shadow-lg transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
         role="tooltip"
       >
         <span className="flex items-center gap-1.5 font-semibold">
@@ -276,6 +276,7 @@ export function VotesOverview({
   const overview = useQuery({
     queryKey: overviewKey(confetturaId),
     queryFn: () => fetchOverview(confetturaId),
+    refetchOnWindowFocus: 'always',
   })
   useResetOnUnauthorized(overview.error)
 
@@ -564,6 +565,12 @@ export function VotesOverview({
                       ? 'Rifiutata'
                       : 'In attesa'}
                 </span>
+                {item.rejection_reason ? (
+                  <p className="w-full whitespace-pre-line wrap-anywhere text-muted-foreground">
+                    <span className="font-medium text-foreground">Perché:</span>{' '}
+                    {item.rejection_reason}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>

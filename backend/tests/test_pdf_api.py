@@ -360,3 +360,55 @@ def test_pdf_endpoint_requires_authentication_and_uses_safe_filenames(
     assert client.post("/api/auth/logout").status_code == 204
     assert client.get(f"{base_url}/pdf").status_code == 401
     assert client.get("/api/confetture/999/pdf").status_code == 401
+
+
+def test_pdf_style_selects_black_and_white_or_color(
+    pdf_client: tuple[TestClient, sessionmaker[Session], dict[str, int]],
+) -> None:
+    client, _test_session, ids = pdf_client
+    base_url = f"/api/confetture/{ids['confettura']}"
+    client.post(f"{base_url}/publish", json={"kind": "official"})
+
+    black_white = client.get(f"{base_url}/pdf", params={"style": "bw"})
+    color = client.get(f"{base_url}/pdf", params={"style": "color"})
+
+    assert black_white.status_code == color.status_code == 200
+    assert b"/Subtype /Image" not in black_white.content
+    assert b"/Subtype /Image" in color.content
+    assert _filename_from_response(color).endswith("_Colori.pdf")
+    for pdf in (black_white.content, color.content):
+        assert b"https://confetturejams.com" in pdf
+        assert b"https://www.instagram.com/confetture.jams/" in pdf
+    assert client.get(f"{base_url}/pdf", params={"style": "seppia"}).status_code == 422
+
+
+def test_pdf_handles_long_titles_tonalities_and_many_slots() -> None:
+    content = PublishedSnapshotContentRead(
+        confettura_name="Confettura " + "molto lunga " * 12,
+        event_date=date(2026, 10, 1),
+        songs=[
+            PublishedSnapshotSongRead(
+                position=0,
+                title="Titolo<b>&" * 40,
+                tonality="W" * 50,
+                public_notes="Nota " * 2000,
+                slots=[
+                    PublishedSnapshotSlotRead(
+                        name=f"Strumento {index}", assignee=None, state="open"
+                    )
+                    for index in range(90)
+                ],
+            )
+        ],
+    )
+    snapshot = PublishedSnapshot(
+        id=1,
+        confettura_id=1,
+        kind="official",
+        schema_version=1,
+        snapshot_json=content.model_dump_json(),
+        published_at=datetime.now(timezone.utc),
+    )
+    for style in ("bw", "color"):
+        pdf, _filename = _build_pdf(snapshot, content, None, style=style)
+        assert pdf.startswith(b"%PDF-")

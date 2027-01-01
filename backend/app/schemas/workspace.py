@@ -60,6 +60,27 @@ class WorkspaceSlotRead(BaseModel):
     extra_suggestions: list[WorkspaceExtraGroupRead]
 
 
+class WorkspaceFanRead(BaseModel):
+    """Chi ha segnato «Ci tengo» su un brano."""
+
+    musician_id: int
+    musician_name: str
+
+
+class WorkspaceVoterNoteRead(BaseModel):
+    """Nota personale lasciata su un brano: solo per l'admin."""
+
+    musician_id: int
+    musician_name: str
+    text: str
+
+
+class WorkspaceMusicianNoteRead(BaseModel):
+    song_id: int
+    song_title: str
+    text: str
+
+
 class WorkspaceSongRead(BaseModel):
     id: int
     title: str
@@ -73,6 +94,8 @@ class WorkspaceSongRead(BaseModel):
     missing_required_slots: int
     required_slots: int
     covered_required_slots: int
+    fans: list[WorkspaceFanRead]
+    voter_notes: list[WorkspaceVoterNoteRead]
     slots: list[WorkspaceSlotRead]
 
 
@@ -106,6 +129,9 @@ class WorkspaceMusicianRead(BaseModel):
     critical_kind: Literal["NO_SONGS", "BELOW_FLOOR"] | None
     is_below_family_average: bool
     is_high_load: bool
+    general_comment: str
+    favorite_songs: list[str]
+    song_notes: list[WorkspaceMusicianNoteRead]
 
 
 class WorkspaceSongSummaryRead(BaseModel):
@@ -166,6 +192,8 @@ class WorkspaceProposalRead(BaseModel):
     public_notes: str
     proposed_by: str | None
     created_at: datetime
+    fans: list[WorkspaceFanRead]
+    voter_notes: list[WorkspaceVoterNoteRead]
     slots: list[WorkspaceProposalSlotRead]
 
 

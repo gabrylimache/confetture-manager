@@ -172,14 +172,19 @@ def accept_proposal(db: Session, song_id: int) -> Song:
     return song
 
 
-def reject_proposal(db: Session, song_id: int) -> Song:
-    """Sparisce per gli utenti; le candidature vengono cancellate."""
+def reject_proposal(db: Session, song_id: int, reason: str = "") -> Song:
+    """Sparisce per gli utenti; le candidature vengono cancellate.
+
+    Il motivo va in `admin_notes`, sempre vuoto finché la proposta è in attesa:
+    così il database online non cambia struttura (richiesta 2027-01-01).
+    """
     song = _pending(db, song_id)
     slot_ids = select(InstrumentSlot.id).where(InstrumentSlot.song_id == song.id)
     db.execute(delete(Application).where(Application.instrument_slot_id.in_(slot_ids)))
     # Un «Ci tengo» su una canzone rifiutata non deve occupare uno dei 4 posti.
     db.execute(delete(FavoriteSong).where(FavoriteSong.song_id == song.id))
     song.proposal_status = PROPOSAL_REJECTED
+    song.admin_notes = reason.strip()
     db.commit()
     db.refresh(song)
     return song

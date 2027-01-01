@@ -4,7 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.services.pdf import generate_latest_snapshot_pdf, pdf_content_disposition
+from app.services.pdf import (
+    PdfStyle,
+    generate_latest_snapshot_pdf,
+    pdf_content_disposition,
+)
 
 router = APIRouter(prefix="/api/confetture", tags=["pdf"])
 
@@ -13,6 +17,7 @@ router = APIRouter(prefix="/api/confetture", tags=["pdf"])
 def download_confettura_pdf(
     confettura_id: int,
     musician_id: int | None = Query(default=None, gt=0),
+    pdf_style: PdfStyle = Query(default="bw", alias="style"),
     db: Session = Depends(get_db),
 ) -> Response:
     try:
@@ -20,6 +25,7 @@ def download_confettura_pdf(
             db,
             confettura_id,
             musician_id,
+            pdf_style,
         )
     except LookupError as error:
         raise HTTPException(
